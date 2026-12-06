@@ -21,9 +21,8 @@
 
 #include <atomic>
 #include <string>
-#include <vector>
 
-#include "FileHelpers.h"
+#include "TextHelpers.h"
 #include "HandleHelpers.h"
 
 namespace ParentStdEmitter {
@@ -69,14 +68,14 @@ bool TryEmitStderrBytes(const char* p, size_t n, DWORD* outGle) {
 // Convenience: wide text -> UTF-8 -> parent STD (best-effort)
 void EmitStdoutUtf16(const std::wstring& s) {
     if (s.empty()) return;
-    std::vector<char> u = FileHelpers::WideToUtf8(s);
+    const auto u = TextHelpers::Utf16ToUtf8(s);
     if (u.empty()) return;
     EmitStdoutBytesIgnoreGle(u.data(), u.size());
 }
 
 void EmitStderrUtf16(const std::wstring& s) {
     if (s.empty()) return;
-    std::vector<char> u = FileHelpers::WideToUtf8(s);
+    const auto u = TextHelpers::Utf16ToUtf8(s);
     if (u.empty()) return;
     EmitStderrBytesIgnoreGle(u.data(), u.size());
 }

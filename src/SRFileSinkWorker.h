@@ -6,7 +6,6 @@
 
 #include <condition_variable>
 #include <memory>
-#include <optional>
 
 #include <mutex>
 #include <string>
@@ -14,6 +13,7 @@
 #include <vector>
 
 #include "SRPendingJobTypes.h"
+#include "SRTxtBlockFormatter.h"
 #include "SRWorkerTypes.h"
 namespace LogWriter { class FileWriter; }
 struct TargetLogBinding;
@@ -21,6 +21,7 @@ struct TargetLogBinding;
 class ExecutionTimeline;
 class SRLifecycleDiagnostics;
 class SRWorkerCommonPolicy;
+class SRTxtBlockHeaderPatternConfigsBuilder;
 namespace SR { class SRWorkerSupervisor; }
 
 
@@ -47,7 +48,8 @@ public:
         SRLifecycleDiagnostics* diagnostics,
         const SR::FileSinkWorkerTargetLayout& targetLayout,
         SR::JsonlPayloadRepresentation jsonlPayloadRepresentation,
-        const SRWorkerCommonPolicy& workerCommonPolicy
+        const SRWorkerCommonPolicy& workerCommonPolicy,
+        const SRTxtBlockHeaderPatternConfigsBuilder& patternConfigs
     );
 
 
@@ -158,18 +160,10 @@ private:
 
     WorkerDomain domain_;
 
-    std::optional<SR::JobPayloadType>
-        stdoutTxtLastWrittenPayloadType_;
-    bool stdoutTxtAtLineStart_ = true;
-    std::optional<SR::JobPayloadType>
-        stderrSrAndChildTxtLastWrittenPayloadType_;
-    bool stderrSrAndChildTxtAtLineStart_ = true;
-    std::optional<SR::JobPayloadType>
-        stderrChildTxtLastWrittenPayloadType_;
-    bool stderrChildTxtAtLineStart_ = true;
-    std::optional<SR::JobPayloadType>
-        stderrSrAndChildInclStdoutTxtLastWrittenPayloadType_;
-    bool stderrSrAndChildInclStdoutTxtAtLineStart_ = true;
+    const SRTxtBlockHeaderPatternConfigsBuilder* patternConfigs_ = nullptr; // non-owning
+
+    // Every Headered TXT target, including SR-only, has independent state.
+    std::array<SR::SRTxtBlockFormatter, SR::kJobTargetCount> txtFormatters_{};
 
 
     mutable std::mutex pendingJobsMutex_;

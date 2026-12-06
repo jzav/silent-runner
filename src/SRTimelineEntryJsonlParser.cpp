@@ -1,11 +1,11 @@
-#include "SRPhaseTimelineEntryJsonlParser.h"
+#include "SRTimelineEntryJsonlParser.h"
 
 #include <cstddef>
 #include <string>
 #include <utility>
 
 #include "SRJobTypes.h"
-#include "SRPhaseTimelineEntrySchema.h"
+#include "SRTimelineEntrySchema.h"
 
 #include "TextHelpers.h"
 
@@ -28,7 +28,7 @@ bool TryRetrieveJsonPayloadType_(
     if (!TextHelpers::TryParseJsonStringField(
             line,
             position,
-            "payloadType",
+            "type",
             payloadTypeName
         )) {
         return false;
@@ -95,7 +95,7 @@ bool IsCompleteJsonObject_(
 bool TryParseSrDiagJsonSchema_(
     const std::string& line,
     std::size_t position,
-    SRPhaseTimelineEntrySchemaData::SrDiagData& data
+    SRTimelineEntrySchemaData::SrDiagData& data
 ) {
     bool hasPreviousField = false;
 
@@ -108,7 +108,7 @@ bool TryParseSrDiagJsonSchema_(
     txtEnabled, \
     txtFormatter, \
     txtParser, \
-    txtSpacesAfter \
+    txtSeparatorsBefore \
 ) \
     if (!TryParseJsonField_<jsonEnabled>( \
             line, \
@@ -122,7 +122,7 @@ bool TryParseSrDiagJsonSchema_(
         return false; \
     }
 
-    SR_PHASE_TIMELINE_SR_DIAG_SCHEMA_FIELD_TABLE(
+    SR_TIMELINE_SR_DIAG_SCHEMA_FIELD_TABLE(
         SR_PARSE_JSON_FIELD_
     )
 
@@ -134,7 +134,7 @@ bool TryParseSrDiagJsonSchema_(
 bool TryParseChildStdoutJsonSchema_(
     const std::string& line,
     std::size_t position,
-    SRPhaseTimelineEntrySchemaData::ChildStdoutData& data
+    SRTimelineEntrySchemaData::ChildStdoutData& data
 ) {
     bool hasPreviousField = false;
 
@@ -147,7 +147,7 @@ bool TryParseChildStdoutJsonSchema_(
     txtEnabled, \
     txtFormatter, \
     txtParser, \
-    txtSpacesAfter \
+    txtSeparatorsBefore \
 ) \
     if (!TryParseJsonField_<jsonEnabled>( \
             line, \
@@ -161,7 +161,7 @@ bool TryParseChildStdoutJsonSchema_(
         return false; \
     }
 
-    SR_PHASE_TIMELINE_CHILD_STDOUT_SCHEMA_FIELD_TABLE(
+    SR_TIMELINE_CHILD_STDOUT_SCHEMA_FIELD_TABLE(
         SR_PARSE_JSON_FIELD_
     )
 
@@ -173,7 +173,7 @@ bool TryParseChildStdoutJsonSchema_(
 bool TryParseChildStderrJsonSchema_(
     const std::string& line,
     std::size_t position,
-    SRPhaseTimelineEntrySchemaData::ChildStderrData& data
+    SRTimelineEntrySchemaData::ChildStderrData& data
 ) {
     bool hasPreviousField = false;
 
@@ -186,7 +186,7 @@ bool TryParseChildStderrJsonSchema_(
     txtEnabled, \
     txtFormatter, \
     txtParser, \
-    txtSpacesAfter \
+    txtSeparatorsBefore \
 ) \
     if (!TryParseJsonField_<jsonEnabled>( \
             line, \
@@ -200,7 +200,7 @@ bool TryParseChildStderrJsonSchema_(
         return false; \
     }
 
-    SR_PHASE_TIMELINE_CHILD_STDERR_SCHEMA_FIELD_TABLE(
+    SR_TIMELINE_CHILD_STDERR_SCHEMA_FIELD_TABLE(
         SR_PARSE_JSON_FIELD_
     )
 
@@ -212,11 +212,11 @@ bool TryParseChildStderrJsonSchema_(
 bool TryParseJsonSchemaByPayloadType_(
     const std::string& line,
     JobPayloadType payloadType,
-    SRPhaseTimelineEntrySchemaData::SchemaDataVariant& data
+    SRTimelineEntrySchemaData::SchemaDataVariant& data
 ) {
     switch (payloadType) {
         case JobPayloadType::SrDiag: {
-            SRPhaseTimelineEntrySchemaData::SrDiagData parsedData;
+            SRTimelineEntrySchemaData::SrDiagData parsedData;
 
             if (!TryParseSrDiagJsonSchema_(
                     line,
@@ -231,7 +231,7 @@ bool TryParseJsonSchemaByPayloadType_(
         }
 
         case JobPayloadType::ChildStdout: {
-            SRPhaseTimelineEntrySchemaData::ChildStdoutData parsedData;
+            SRTimelineEntrySchemaData::ChildStdoutData parsedData;
 
             if (!TryParseChildStdoutJsonSchema_(
                     line,
@@ -246,7 +246,7 @@ bool TryParseJsonSchemaByPayloadType_(
         }
 
         case JobPayloadType::ChildStderr: {
-            SRPhaseTimelineEntrySchemaData::ChildStderrData parsedData;
+            SRTimelineEntrySchemaData::ChildStderrData parsedData;
 
             if (!TryParseChildStderrJsonSchema_(
                     line,
@@ -266,9 +266,9 @@ bool TryParseJsonSchemaByPayloadType_(
 
 } // namespace
 
-bool SRPhaseTimelineEntryJsonlParser::TryParseLine(
+bool SRTimelineEntryJsonlParser::TryParseLine(
     const std::string& line,
-    SRPhaseTimelineEntrySchemaData::SchemaDataVariant& data
+    SRTimelineEntrySchemaData::SchemaDataVariant& data
 ) {
     if (line.size() < 2 ||
         line.front() != '{' ||

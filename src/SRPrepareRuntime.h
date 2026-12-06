@@ -25,7 +25,7 @@ struct SRPrepareResult {
     HandleHelpers::StdHandleWriteProbeResult stderrStdHandleProbe;
 
     std::wstring specialCharactersDebugMessage;
-    std::vector<std::wstring> unboundedReplayBufferDebugMessages;
+    std::vector<std::wstring> replayBufferDebugMessages;
 };
 
 void PrepareRuntime(

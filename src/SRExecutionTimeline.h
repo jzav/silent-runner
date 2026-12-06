@@ -43,8 +43,8 @@ private:
 // Owns the prepare/runtime phase timelines and exposes the public routing,
 // snapshot, and replay entry points used by runtime and diagnostics layers.
 //
-// Per-phase event ordering, phaseOrderNo, payload storage, and buffered/dropped
-// accounting belong to PhaseTimeline.
+// PhaseTimeline owns the numeric phase identifier, per-phase event ordering,
+// payload storage, and buffered/dropped accounting.
 class ExecutionTimeline {
 public:
     ExecutionTimeline() = default;
@@ -238,16 +238,17 @@ private:
                     }
                 }
             }
+            // Dispatch jobs under the same lock that establishes event ordering.
+            // Both worker queues must receive jobs in execution timeline order.
+            if (timelineEntryLocationsResolved && !pendingJobs.empty()) {
+                EnqueuePendingJobsLocked_(pendingJobs, &eventSummary);
+            }
         }
 
         if (!timelineEntryLocationsResolved) {
             eventSummary.result = SR::EventResult::Failed;
             eventSummary.failedStep = L"resolveTimelineEntryLocations";
             return false;
-        }
-
-        if (!pendingJobs.empty()) {
-            EnqueuePendingJobs_(pendingJobs, &eventSummary);
         }
 
         eventSummary.result = SR::EventResult::Ok;
@@ -299,7 +300,7 @@ private:
         SR::PendingJob& out,
         SR::PendingJobBuildFailedReason* failedReasonOrNull
     ) const;
-    void EnqueuePendingJobs_(
+    void EnqueuePendingJobsLocked_(
         const SR::PendingJobs& pendingJobs,
         SR::EventSummary* eventSummaryOrNull
     );
@@ -314,7 +315,7 @@ private:
     );
 
 private:
-    // Coordinates currentPhase_ and cross-phase snapshots.
+    // Coordinates currentPhase_, cross-phase snapshots, and ordered job dispatch.
     // Per-phase event ordering is stored in PhaseTimeline::nextEventOrderNo.
     mutable std::mutex mutex_;
 

@@ -47,11 +47,27 @@ static constexpr ParentReplaySourceLayout kParentReplaySourceLayout ={{
 #undef SR_X_PARENT_REPLAY_SOURCE_ENTRY
 }};
 
+inline bool IsPersistentReplaySourceEligible(
+    JobTarget target,
+    bool txtHeaderPatternSpecified
+) noexcept {
+    for (const auto& entry : kFileSinkWorkerTargetLayout.targets) {
+        if (entry.target == target) {
+            return !(txtHeaderPatternSpecified &&
+                     entry.format == JobTargetFormat::Txt &&
+                     entry.headerEnabled);
+        }
+    }
+
+    return false;
+}
+
 struct SRParentEmitPolicyConfig {
     JobTarget stdoutParentTarget = JobTarget::StdoutParent;
     JobTarget stderrParentTarget = JobTarget::StderrSrAndChildParent;
     EmitMode stdoutEmitMode = EmitMode::Stream;
     EmitMode stderrEmitMode = EmitMode::Stream;
+    bool txtHeaderPatternSpecified = false;
 };
 struct ParentReplayPolicySnapshot {
     JobTarget stdoutParentTarget = JobTarget::StdoutParent;
@@ -60,6 +76,7 @@ struct ParentReplayPolicySnapshot {
     EmitMode stderrEmitMode = EmitMode::Never;
     bool needsStdoutReplayBuffer = false;
     bool needsStderrReplayBuffer = false;
+    bool txtHeaderPatternSpecified = false;
 };
 
 } // namespace SR

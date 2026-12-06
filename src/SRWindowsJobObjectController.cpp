@@ -9,7 +9,7 @@
 #include "SRRuntimeCoordinator.h"
 
 namespace {
-constexpr const wchar_t* kJobTagPrefix = L"[JOB]";
+constexpr const wchar_t* kJobTagPrefix = L"JOB:";
 constexpr DWORD kCompletionCheckIntervalMs = 300;
 constexpr unsigned kJobZeroQueryFailureThreshold = 3;
 }
@@ -39,7 +39,7 @@ bool SRWindowsJobObjectController::Init(
 
         return false;
     }
-    diag_.VerboseLine(L"[JOB] job object created OK");
+    diag_.VerboseLine(L"JOB: job object created OK");
 
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
     jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -50,7 +50,7 @@ bool SRWindowsJobObjectController::Init(
 
         return false;
     }
-    diag_.VerboseLine(L"[JOB] job limit KILL_ON_JOB_CLOSE set OK");
+    diag_.VerboseLine(L"JOB: job limit KILL_ON_JOB_CLOSE set OK");
 
     // Bind the coordinator before starting the Job Object monitoring thread.
     coordinator_ = &coordinator;

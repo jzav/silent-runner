@@ -8,9 +8,7 @@ The repository-root CMakeLists.txt builds SilentRunner and includes tests/ when
 BUILD_TESTING is enabled. tests/CMakeLists.txt can also be configured standalone
 against an existing SilentRunner.exe.
 
-Current registered test count: 288
-
-Last reported full CTest run (2026-11-07): 288 passed, 0 failed.
+Current registered test count: 295
 
 
 
@@ -37,6 +35,7 @@ Directory layout
         timeout/
         emit/
         framing/
+        presentation/
         replay/
         logging/
         retention/
@@ -45,6 +44,7 @@ Directory layout
         help/
         defaults/
         cross/
+        ordering/
 
 
 How it works
@@ -70,6 +70,77 @@ descendant. A delayed marker check detects a descendant that survives.
 
 Both scenarios use CMake-generated .cmd fixtures. The help regression test also
 checks that --abort-on-runtime-failure appears in the public CLI reference.
+
+
+Custom TXT header presentation checks
+-------------------------------------
+The presentation category contains three dedicated regression tests:
+
+- presentation.txt-header-pattern-validation
+  Validates pattern syntax, metadata fields, separators, case-insensitive tokens,
+  repeated tokens, and missing or duplicate CLI arguments.
+
+- presentation.txt-header-pattern-formatting
+  Verifies custom header formatting for all three event types, field ordering,
+  unavailable metadata fields, separator handling, LF/CRLF behavior, chunk and
+  LF framing, empty child streams, and combined output. Deterministic output
+  is checked byte-for-byte in parent output and persistent TXT logs.
+
+- presentation.txt-header-pattern-replay-eligibility
+  Verifies that explicitly configured custom patterns exclude Headered TXT logs
+  from persistent replay, while compatible JSONL and Raw TXT sources remain
+  eligible. Also checks Timeline buffering, buffer-limit enforcement, and
+  independent stdout/stderr replay-source selection.
+
+Run this category separately in standalone mode:
+
+    ctest --test-dir build-tests -L presentation --output-on-failure
+
+
+Event ordering and payload integrity checks
+-------------------------------------------
+The ordering category contains six dedicated regression tests:
+
+- ordering.event-identity
+  Verifies event identity, phase metadata, and strictly increasing event keys
+  across Prepare and Runtime for all three event types.
+
+- ordering.worker-consistency
+  Verifies identical event ordering across ParentEmit and FileSink,
+  including combined Headered TXT and JSONL output.
+
+- ordering.filtered-targets
+  Verifies that independent event filters preserve the relative ordering
+  established by the common execution timeline.
+
+- ordering.replay-consistency
+  Verifies event identity and ordering for Timeline, Headered TXT, and
+  JSONL replay, covering stdout-only and combined parent output.
+
+- ordering.concurrent-producers
+  Exercises concurrent event production with 256 events per child stream
+  under both --debug and --verbose, checking ordering and worker consistency.
+
+- ordering.payload-integrity
+  Compares 128 numbered events per child stream against independent
+  reference payloads, including Headered, JSONL, and byte-exact Raw output.
+
+Ordering checks use the pair (phaseOrderNo, eventOrderNo) rather than
+timestamps. Filtered outputs may contain gaps in event order numbers.
+The tests do not assume a deterministic relative order between independent
+child stdout, child stderr, and SilentRunner diagnostic event producers.
+
+Run this category separately in standalone mode:
+
+    ctest --test-dir build-tests -L "^ordering$" --output-on-failure
+
+Repeat the ordering tests to increase the probability of detecting
+concurrency-related regressions:
+
+    ctest --test-dir build-tests -L "^ordering$" --repeat until-fail:50 --output-on-failure
+
+Repeated execution does not provide deterministic coverage of all
+possible thread interleavings.
 
 
 Configure and run
@@ -99,7 +170,7 @@ Standalone mode - test an already existing SilentRunner.exe without building it:
 
 1. From the tests/ directory, configure the test suite:
 
-    cmake -S . -B build-tests -DSILENTRUNNER_EXE=%SR_EXE%
+    cmake -S . -B build-tests -DSILENTRUNNER_EXE=SilentRunner.exe
 
    If SR_EXE is not an environment variable, provide the executable path directly.
 
@@ -146,5 +217,6 @@ Notes
 - TXT log files use the current SilentRunner .log naming convention.
 - JSONL tests use CMake's string(JSON) support when exact schema fields, metadata, or decoded payload values need validation.
 - The suite intentionally does not require PowerShell or a custom test-runner EXE.
-- Monitoring fault injection and blocked-reader CancelIoEx scenarios remain deferred;
+- Monitoring fault injection, blocked-reader CancelIoEx scenarios, persistent
+  replay-source loss, and direct formatter/configuration unit tests remain deferred;
   see TEST-PLAN.txt for the rationale and other deferred cases.

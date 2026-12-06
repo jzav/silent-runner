@@ -9,21 +9,16 @@
 #include <variant>
 #include <vector>
 
-#include "FileHelpers.h"
 #include "LogReader.h"
 #include "SRReplayJobsBatch.h"
 #include "SRJobsExchange.h"
 #include "SRLifecycleDiagnostics.h"
 #include "SRPendingJobTypes.h"
-#include "SRPhaseTimelineEntryTxtHeaderParser.h"
+#include "SRTxtBlockHeaderParser.h"
 #include "TextHelpers.h"
 
 
 namespace {
-
-constexpr DWORD kReplayBufferSize = 1u << 16;
-constexpr char kLf = '\n';
-constexpr char kHeaderPrefix[] = "[payloadType=";
 
 struct ReplayBatchContext {
     SRReplayJobsBatch jobsBatch;
@@ -121,7 +116,7 @@ SR::ReplayPayloadStorage ReplayPayloadStorageFromSchemaData_(
 
 
 struct SRReplayTxtToParent::BlockReplayContext {
-    SR::SRPhaseTimelineEntrySchemaData::SchemaDataVariant schemaData;
+    SR::SRTimelineEntrySchemaData::SchemaDataVariant schemaData;
     uint64_t nextEventOrderNo = 0;
     bool headerParsingSucceeded = true;
 };
@@ -445,7 +440,7 @@ bool SRReplayTxtToParent::TryParseCandidateHeader_(
     SR::JobTarget target,
     BlockReplayContext& context
 ) {
-    SR::SRPhaseTimelineEntrySchemaData::SchemaDataVariant schemaData;
+    SR::SRTimelineEntrySchemaData::SchemaDataVariant schemaData;
     if (diagnostics_) {
         diagnostics_->ProbeLine(
             std::wstring(L"Parsing TXT replay header; target=") +
@@ -453,11 +448,11 @@ bool SRReplayTxtToParent::TryParseCandidateHeader_(
             L"; candidateHeaderBytes=" +
             std::to_wstring(candidateHeader_.size()) +
             L"; candidateHeader=" +
-            FileHelpers::Utf8ToWide(candidateHeader_)
+            TextHelpers::Utf8ToUtf16WithAnsiFallback(candidateHeader_)
         );
     }
 
-    if (!SR::SRPhaseTimelineEntryTxtHeaderParser::TryParseHeader(
+    if (!SR::SRTxtBlockHeaderParser::TryParseHeader(
             candidateHeader_,
             schemaData
         )) {
@@ -469,7 +464,7 @@ bool SRReplayTxtToParent::TryParseCandidateHeader_(
                 L"; candidateHeaderBytes=" +
                 std::to_wstring(candidateHeader_.size()) +
                 L"; candidateHeader=" +
-                FileHelpers::Utf8ToWide(candidateHeader_)
+                TextHelpers::Utf8ToUtf16WithAnsiFallback(candidateHeader_)
             );
         }
         context.headerParsingSucceeded = false;
@@ -506,9 +501,9 @@ bool SRReplayTxtToParent::TryParseCandidateHeader_(
                     diagnostics_->ErrorLine(
                         std::wstring(L"Failed to validate TXT replay candidate header; reason=parsing-token-mismatch") +
                         L"; expectedParsingToken=" +
-                        FileHelpers::Utf8ToWide(parsingToken_) +
+                        TextHelpers::Utf8ToUtf16WithAnsiFallback(parsingToken_) +
                         L"; actualParsingToken=" +
-                        FileHelpers::Utf8ToWide(data.parsingToken)
+                        TextHelpers::Utf8ToUtf16WithAnsiFallback(data.parsingToken)
                     );
                 }
                 return false;
@@ -528,7 +523,7 @@ bool SRReplayTxtToParent::TryParseCandidateHeader_(
             if constexpr (
                 std::is_same_v<
                     Data,
-                    SR::SRPhaseTimelineEntrySchemaData::SrDiagData
+                    SR::SRTimelineEntrySchemaData::SrDiagData
                 >
             ) {
                 SR::DiagnosticSeverity severity;
@@ -545,7 +540,7 @@ bool SRReplayTxtToParent::TryParseCandidateHeader_(
             } else if constexpr (
                 std::is_same_v<
                     Data,
-                    SR::SRPhaseTimelineEntrySchemaData::ChildStdoutData
+                    SR::SRTimelineEntrySchemaData::ChildStdoutData
                 >
             ) {
                 return SR::CanRouteJobPayloadTypeToTarget(
@@ -610,7 +605,7 @@ bool SRReplayTxtToParent::TryBuildPendingJob_(
             if constexpr (
                 std::is_same_v<
                     Data,
-                    SR::SRPhaseTimelineEntrySchemaData::SrDiagData
+                    SR::SRTimelineEntrySchemaData::SrDiagData
                 >
             ) {
                 SR::DiagnosticSeverity severity;
@@ -628,11 +623,8 @@ bool SRReplayTxtToParent::TryBuildPendingJob_(
                 job.srDiag.key = key;
                 job.srDiag.timestampUtc = data.timestampUtc;
                 job.srDiag.severity = severity;
-                job.srDiag.message = FileHelpers::Utf8ToWide(
-                    std::string(
-                        pendingPayloadBuffer.begin(),
-                        pendingPayloadBuffer.end()
-                    )
+                job.srDiag.message = TextHelpers::Utf8ToUtf16WithAnsiFallback(
+                    pendingPayloadBuffer
                 );
                 job.srDiag.payloadByteCount =
                     data.payloadDropped
@@ -643,7 +635,7 @@ bool SRReplayTxtToParent::TryBuildPendingJob_(
             } else if constexpr (
                 std::is_same_v<
                     Data,
-                    SR::SRPhaseTimelineEntrySchemaData::ChildStdoutData
+                    SR::SRTimelineEntrySchemaData::ChildStdoutData
                 >
             ) {
                 job.payloadType = SR::JobPayloadType::ChildStdout;
@@ -741,7 +733,7 @@ SRReplayTxtToParent::ChunkUntilSeparator_(
             if constexpr (
                 std::is_same_v<
                     Data,
-                    SR::SRPhaseTimelineEntrySchemaData::ChildStdoutData
+                    SR::SRTimelineEntrySchemaData::ChildStdoutData
                 >
             ) {
                 eventPresentedChild =
@@ -752,7 +744,7 @@ SRReplayTxtToParent::ChunkUntilSeparator_(
             } else if constexpr (
                 std::is_same_v<
                     Data,
-                    SR::SRPhaseTimelineEntrySchemaData::ChildStderrData
+                    SR::SRTimelineEntrySchemaData::ChildStderrData
                 >
             ) {
                 eventPresentedChild =
@@ -891,13 +883,13 @@ SRReplayTxtToParent::ChunkUntilSeparator_(
 
     const bool chunkedBlock =
         std::holds_alternative<
-            SR::SRPhaseTimelineEntrySchemaData::ChildStdoutData
+            SR::SRTimelineEntrySchemaData::ChildStdoutData
         >(blockContext.schemaData) ||
         std::holds_alternative<
-            SR::SRPhaseTimelineEntrySchemaData::ChildStderrData
+            SR::SRTimelineEntrySchemaData::ChildStderrData
         >(blockContext.schemaData) ||
         std::holds_alternative<
-            SR::SRPhaseTimelineEntrySchemaData::SrDiagData
+            SR::SRTimelineEntrySchemaData::SrDiagData
         >(blockContext.schemaData);
 
     // CheckHeader_() starts at the LF which terminated the previous payload
@@ -909,7 +901,7 @@ SRReplayTxtToParent::ChunkUntilSeparator_(
         currentBuffer_[payloadPosition] == kLf) {
         const bool srDiagBlock =
             std::holds_alternative<
-                SR::SRPhaseTimelineEntrySchemaData::SrDiagData
+                SR::SRTimelineEntrySchemaData::SrDiagData
             >(blockContext.schemaData);
 
         const bool terminatingSrDiagLf =
@@ -1133,7 +1125,7 @@ bool SRReplayTxtToParent::ReplayHeaderedTxt_(
                 L"; nextBufferBytes=" +
                 std::to_wstring(nextBuffer_.size()) +
                 L"; candidateHeader=" +
-                FileHelpers::Utf8ToWide(candidateHeader_)
+                TextHelpers::Utf8ToUtf16WithAnsiFallback(candidateHeader_)
             );
         }
         return false;
@@ -1319,7 +1311,7 @@ bool SRReplayTxtToParent::ReplayHeaderedTxt_(
                 L"; nextBufferBytes=" +
                 std::to_wstring(nextBuffer_.size()) +
                 L"; candidateHeader=" +
-                FileHelpers::Utf8ToWide(candidateHeader_)
+                TextHelpers::Utf8ToUtf16WithAnsiFallback(candidateHeader_)
             );
         }
         return false;

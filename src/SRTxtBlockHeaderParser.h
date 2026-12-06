@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "SRPhaseTimelineEntrySchemaData.h"
+#include "SRTimelineEntrySchemaData.h"
 
 namespace SR {
 
@@ -12,8 +12,8 @@ namespace SR {
 // Responsibilities:
 // - Parse canonical [field=value] records and consume schema-defined TXT spacing.
 
-// - Retrieve payloadType from the first field.
-// - Parse the enabled TXT fields through SRPhaseTimelineEntrySchema.
+// - Retrieve the payload type from the first field (`type`).
+// - Parse the enabled TXT fields through SRTimelineEntrySchema.
 // - Populate the corresponding schema data variant.
 //
 // Non-responsibilities:
@@ -22,13 +22,13 @@ namespace SR {
 // - Read or interpret the payload following the header.
 // - Populate JSON-only payload representation fields.
 // - Split payload bytes or construct replay jobs.
-class SRPhaseTimelineEntryTxtHeaderParser {
+class SRTxtBlockHeaderParser {
 public:
 
     // The input must contain one complete header without the terminating LF.
     static bool TryParseHeader(
         const std::string& header,
-        SRPhaseTimelineEntrySchemaData::SchemaDataVariant& data
+        SRTimelineEntrySchemaData::SchemaDataVariant& data
     );
 };
 

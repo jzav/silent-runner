@@ -21,7 +21,7 @@ sr_assert_exit(r "${SR_TEST_EXIT_BUFFER_LIMIT}")
 sr_assert_stdout_empty(r)
 sr_assert_stderr_occurrence_count(
     r
-    "[payloadType=CHILDSTDERR]"
+    "[type=CHILDSTDERR]"
     1
 )
 sr_assert_stderr_occurrence_count(

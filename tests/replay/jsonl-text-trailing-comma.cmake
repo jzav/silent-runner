@@ -41,7 +41,7 @@ foreach(representation IN ITEMS default text text+base64 base64+text base64)
     )
     sr_assert_exit(r 0)
     sr_assert_stderr_contains(r
-        "[PARENT-REPLAY] Replay completed with result ok using plan: stdout={target=StdoutParent source=Jsonl path=${running_log_native}}")
+        "PARENT-REPLAY: Replay completed with result ok using plan: stdout={target=StdoutParent source=Jsonl path=${running_log_native}}")
 
     # Parent stdout is headered in this snapshot. Validate its header and then
     # compare the entire remaining payload, catching newline/duplication bugs.
@@ -50,7 +50,7 @@ foreach(representation IN ITEMS default text text+base64 base64+text base64)
         message(FATAL_ERROR "Missing parent stdout header for ${representation}: [${r_STDOUT}]")
     endif()
     string(SUBSTRING "${r_STDOUT}" 0 ${header_end} parent_header)
-    string(FIND "${parent_header}" "[payloadType=CHILDSTDOUT]" header_type)
+    string(FIND "${parent_header}" "[type=CHILDSTDOUT]" header_type)
     string(FIND "${parent_header}" "[payloadByteCount=5]" header_size)
     if(NOT header_type EQUAL 0 OR header_size LESS 0)
         message(FATAL_ERROR "Unexpected parent header for ${representation}: [${parent_header}]")
@@ -69,12 +69,12 @@ foreach(representation IN ITEMS default text text+base64 base64+text base64)
         message(FATAL_ERROR "Expected one EOF-flushed JSONL event for ${representation}, got ${record_count}")
     endif()
     list(GET records 0 record)
-    foreach(field IN ITEMS payloadType payloadRepresentation payloadText payloadBase64 payloadByteCount payloadDropped)
+    foreach(field IN ITEMS type payloadRepresentation payloadText payloadBase64 payloadByteCount payloadDropped)
         string(JSON ${field} GET "${record}" "${field}")
     endforeach()
     string(JSON dropped_type TYPE "${record}" payloadDropped)
     string(JSON byte_count_type TYPE "${record}" payloadByteCount)
-    if(NOT payloadType STREQUAL "ChildStdout"
+    if(NOT type STREQUAL "ChildStdout"
         OR NOT payloadRepresentation STREQUAL expected_representation
         OR NOT payloadByteCount STREQUAL "5"
         OR payloadDropped

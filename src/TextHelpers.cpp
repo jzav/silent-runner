@@ -10,6 +10,38 @@
 
 namespace {
 
+char ToUpperAscii_(char ch) noexcept {
+    if (ch >= 'a' && ch <= 'z') {
+        return static_cast<char>(ch - ('a' - 'A'));
+    }
+
+    return ch;
+}
+
+std::string ToUpperAsciiCopy_(std::string s) {
+    for (auto& ch : s) {
+        ch = ToUpperAscii_(ch);
+    }
+
+    return s;
+}
+
+wchar_t ToUpperAscii_(wchar_t ch) noexcept {
+    if (ch >= L'a' && ch <= L'z') {
+        return static_cast<wchar_t>(ch - (L'a' - L'A'));
+    }
+
+    return ch;
+}
+
+std::wstring ToUpperAsciiCopy_(std::wstring s) {
+    for (auto& ch : s) {
+        ch = ToUpperAscii_(ch);
+    }
+
+    return s;
+}
+
 bool ConsumeJsonFieldPrefix_(
     std::string_view text,
     std::size_t& position,
@@ -242,9 +274,11 @@ bool ParseJsonStringValue_(
     return false;
 }
 
-bool Utf8ToUtf16_(
-    const std::string& text,
-    std::wstring& value
+bool ConvertToUtf16_(
+    std::string_view text,
+    std::wstring& value,
+    UINT codePage,
+    DWORD flags
 ) {
     if (text.empty()) {
         value.clear();
@@ -260,8 +294,8 @@ bool Utf8ToUtf16_(
 
     const int requiredCharacterCount =
         MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
+            codePage,
+            flags,
             text.data(),
             static_cast<int>(text.size()),
             nullptr,
@@ -279,8 +313,8 @@ bool Utf8ToUtf16_(
 
     const int writtenCharacterCount =
         MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
+            codePage,
+            flags,
             text.data(),
             static_cast<int>(text.size()),
             parsed.data(),
@@ -293,6 +327,18 @@ bool Utf8ToUtf16_(
 
     value = std::move(parsed);
     return true;
+}
+
+bool Utf8ToUtf16_(
+    std::string_view text,
+    std::wstring& value
+) {
+    return ConvertToUtf16_(
+        text,
+        value,
+        CP_UTF8,
+        MB_ERR_INVALID_CHARS
+    );
 }
 
 bool ParseTxtStringFieldValue_(
@@ -370,10 +416,35 @@ bool TryParseUInt64Text_(
 namespace TextHelpers {
 
 bool TryUtf8ToUtf16(
-    const std::string& text,
+    std::string_view text,
     std::wstring& value
 ) {
     return Utf8ToUtf16_(text, value);
+}
+
+std::wstring Utf8ToUtf16WithAnsiFallback(
+    std::string_view text
+) {
+    std::wstring value;
+
+    if (Utf8ToUtf16_(text, value) ||
+        ConvertToUtf16_(text, value, CP_ACP, 0)) {
+        return value;
+    }
+
+    return {};
+}
+
+std::wstring Utf8ToUtf16WithAnsiFallback(
+    const std::vector<char>& bytes
+) {
+    if (bytes.empty()) {
+        return {};
+    }
+
+    return Utf8ToUtf16WithAnsiFallback(
+        std::string_view(bytes.data(), bytes.size())
+    );
 }
 
 
@@ -399,6 +470,35 @@ bool EqualsOrdinalIgnoreCase(
         static_cast<int>(expected.size()),
         TRUE
     ) == CSTR_EQUAL;
+}
+
+bool EqualsOrdinalIgnoreCase(
+    std::string_view value,
+    std::string_view expected
+) {
+    std::wstring wideValue;
+    std::wstring wideExpected;
+
+    return Utf8ToUtf16_(value, wideValue) &&
+           Utf8ToUtf16_(expected, wideExpected) &&
+           EqualsOrdinalIgnoreCase(wideValue, wideExpected);
+}
+
+bool EqualsOrdinalIgnoreCase(
+    std::wstring_view value,
+    std::string_view expected
+) {
+    std::wstring wideExpected;
+
+    return Utf8ToUtf16_(expected, wideExpected) &&
+           EqualsOrdinalIgnoreCase(value, wideExpected);
+}
+
+bool EqualsOrdinalIgnoreCase(
+    std::string_view value,
+    std::wstring_view expected
+) {
+    return EqualsOrdinalIgnoreCase(expected, value);
 }
 
 bool StartsWith(
@@ -493,78 +593,33 @@ void TrimTrailingNewlines(std::wstring& value) {
 }
 
 
-char ToUpperAscii(char ch) noexcept {
-    if (ch >= 'a' && ch <= 'z') {
-        return static_cast<char>(ch - ('a' - 'A'));
-    }
+std::string Utf16ToUtf8(std::wstring_view text) {
+    const size_t requiredByteCount = Utf16ToUtf8ByteCount(text);
 
-    return ch;
-}
-
-std::string ToUpperAsciiCopy(std::string s) {
-    for (auto& ch : s) {
-        ch = ToUpperAscii(ch);
-    }
-
-    return s;
-}
-
-wchar_t ToUpperAscii(wchar_t ch) noexcept {
-    if (ch >= L'a' && ch <= L'z') {
-        return static_cast<wchar_t>(ch - (L'a' - L'A'));
-    }
-
-    return ch;
-}
-
-std::wstring ToUpperAsciiCopy(std::wstring s) {
-    for (auto& ch : s) {
-        ch = ToUpperAscii(ch);
-    }
-
-    return s;
-}
-
-std::string Utf16ToUtf8(const std::wstring& text) {
-    if (text.empty()) {
+    if (requiredByteCount == 0) {
         return {};
     }
 
-    const int requiredByteCount = WideCharToMultiByte(
-        CP_UTF8,
-        0,
-        text.c_str(),
-        static_cast<int>(text.size()),
-        nullptr,
-        0,
-        nullptr,
-        nullptr
-    );
-
-    if (requiredByteCount <= 0) {
-        return {};
-    }
-
-    std::string bytes(static_cast<size_t>(requiredByteCount), '\0');
+    std::string bytes(requiredByteCount, '\0');
 
     const int writtenByteCount = WideCharToMultiByte(
         CP_UTF8,
         0,
-        text.c_str(),
+        text.data(),
         static_cast<int>(text.size()),
         bytes.data(),
-        requiredByteCount,
+        static_cast<int>(requiredByteCount),
         nullptr,
         nullptr
     );
 
-    if (writtenByteCount <= 0) {
+    if (writtenByteCount != static_cast<int>(requiredByteCount)) {
         return {};
     }
 
     return bytes;
 }
-size_t Utf16ToUtf8ByteCount(const std::wstring& text) noexcept {
+size_t Utf16ToUtf8ByteCount(std::wstring_view text) noexcept {
     if (text.empty() ||
         text.size() > static_cast<size_t>(INT_MAX)) {
         return 0;
@@ -573,7 +628,7 @@ size_t Utf16ToUtf8ByteCount(const std::wstring& text) noexcept {
     const int requiredByteCount = WideCharToMultiByte(
         CP_UTF8,
         0,
-        text.c_str(),
+        text.data(),
         static_cast<int>(text.size()),
         nullptr,
         0,
@@ -859,7 +914,7 @@ void AppendTxtUpperStringField(
     const char* name,
     const std::string& value
 ) {
-    AppendTxtStringField(out, name, ToUpperAsciiCopy(value));
+    AppendTxtStringField(out, name, ToUpperAsciiCopy_(value));
 }
 
 void AppendTxtWideStringField(
@@ -875,7 +930,7 @@ void AppendTxtUpperWideStringField(
     const char* name,
     const std::wstring& value
 ) {
-    AppendTxtWideStringField(out, name, ToUpperAsciiCopy(value));
+    AppendTxtWideStringField(out, name, ToUpperAsciiCopy_(value));
 }
 
 void AppendTxtBoolField(
@@ -969,16 +1024,12 @@ bool TryParseTxtBoolField(
         return false;
     }
 
-    parsed = ToUpperAsciiCopy(
-        std::move(parsed)
-    );
-
-    if (parsed == "TRUE") {
+    if (EqualsOrdinalIgnoreCase(parsed, "TRUE")) {
         value = true;
         return true;
     }
 
-    if (parsed == "FALSE") {
+    if (EqualsOrdinalIgnoreCase(parsed, "FALSE")) {
         value = false;
         return true;
     }

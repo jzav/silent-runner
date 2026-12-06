@@ -39,6 +39,8 @@ public:
         replaySourceConfig_.replaySourceLayout = replaySourceLayout;
         replaySourceConfig_.persistentReplaySourceConfiguredByTarget =
             persistentReplaySourceConfiguredByTarget;
+        replaySourceConfig_.txtHeaderPatternSpecified =
+            config.txtHeaderPatternSpecified;
         return true;
     }
 
@@ -151,6 +153,10 @@ public:
     }
 
 
+    bool TxtHeaderPatternSpecified() const noexcept {
+        return replaySourceConfig_.txtHeaderPatternSpecified;
+    }
+
     bool NeedsStdoutReplayBuffer() const noexcept {
         return
             IsBufferedEmitMode(RetrieveStdoutEmitMode_()) &&
@@ -193,6 +199,7 @@ private:
             bool,
             SR::kJobTargetCount
         > persistentReplaySourceConfiguredByTarget{};
+        bool txtHeaderPatternSpecified = false;
     };
 
     SR::EmitMode RetrieveStdoutEmitMode_() const noexcept {

@@ -13,7 +13,7 @@
 #include "SRJobsExchange.h"
 #include "SRLifecycleDiagnostics.h"
 #include "SRPendingJobTypes.h"
-#include "SRPhaseTimelineEntryJsonlParser.h"
+#include "SRTimelineEntryJsonlParser.h"
 #include "TextHelpers.h"
 
 namespace {
@@ -251,7 +251,7 @@ SR::ReplayPayloadStorage ReplayPayloadStorageFromSchemaData_(
 }
 
 bool TryBuildPendingJob_(
-    const SR::SRPhaseTimelineEntrySchemaData::SrDiagData& data,
+    const SR::SRTimelineEntrySchemaData::SrDiagData& data,
     SR::PendingJob& job
 ) {
     SR::TimelineEntryKey key;
@@ -311,7 +311,7 @@ bool TryBuildPendingJob_(
 
 
 bool TryBuildPendingJob_(
-    const SR::SRPhaseTimelineEntrySchemaData::ChildStdoutData& data,
+    const SR::SRTimelineEntrySchemaData::ChildStdoutData& data,
     SR::PendingJob& job
 ) {
     SR::TimelineEntryKey key;
@@ -363,7 +363,7 @@ bool TryBuildPendingJob_(
 }
 
 bool TryBuildPendingJob_(
-    const SR::SRPhaseTimelineEntrySchemaData::ChildStderrData& data,
+    const SR::SRTimelineEntrySchemaData::ChildStderrData& data,
     SR::PendingJob& job
 ) {
     SR::TimelineEntryKey key;
@@ -415,7 +415,7 @@ bool TryBuildPendingJob_(
 }
 
 bool TryBuildPendingJob_(
-    const SR::SRPhaseTimelineEntrySchemaData::SchemaDataVariant& data,
+    const SR::SRTimelineEntrySchemaData::SchemaDataVariant& data,
     SR::PendingJob& job
 ) {
     return std::visit(
@@ -446,9 +446,9 @@ bool ReplayLine_(
         return true;
     }
 
-    SR::SRPhaseTimelineEntrySchemaData::SchemaDataVariant schemaData;
+    SR::SRTimelineEntrySchemaData::SchemaDataVariant schemaData;
 
-    if (!SR::SRPhaseTimelineEntryJsonlParser::TryParseLine(
+    if (!SR::SRTimelineEntryJsonlParser::TryParseLine(
             line,
             schemaData
         )) {

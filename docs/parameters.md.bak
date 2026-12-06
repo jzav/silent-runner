@@ -40,7 +40,7 @@ managed process tree. Without it, completion may remain pending if
 supervision is unavailable. A reported runtime supervision failure
 produces runtime exit code `255`.
 
-Runtime supervision failures are expected to be rare under normal operating
+Runtime supervision failures are expected to be very rare under normal operating
 conditions, so `--abort-on-runtime-failure` is generally unnecessary. Enable
 it only when terminating the managed process tree is preferable to leaving
 it running after a supervision failure.
@@ -151,7 +151,7 @@ are applied to child stdout/stderr events. Raw presentation preserves
 the original child bytes without headers or event separators, regardless
 of child event framing.
 
-For details, see [Raw and Headered Presentation](architecture.md#raw-and-headered-presentation).
+For presentation configuration, see [Output Presentation](#output-presentation).
 
 Emission modes:
 
@@ -211,23 +211,12 @@ The `child`, `sr`, and `incl-stdout` suffixes determine which events pass
 the filter. Without `-raw` or `-jsonl`, Headered presentation (TXT format)
 is used.
 
-Headered TXT logs apply headers according to child event framing,
-as described in [Raw and Headered Presentation](architecture.md#raw-and-headered-presentation).
+Headered TXT logs apply headers according to child event framing.
 Raw TXT logs preserve the original child bytes without headers or event
 separators, regardless of child event framing. JSONL logs use JSON record
 presentation, with one JSON record containing metadata per event.
 
-The `--jsonl-payload-representation` option controls how event payloads are
-represented in JSONL logs. The default is text.
-
--   `text` -- Write the payload as text.
--   `base64` -- Write the payload as Base64.
--   `text+base64` or `base64+text` -- Write both text and Base64
-    representations. The two values are equivalent.
-
-When a child stdout or stderr payload is not valid UTF-8, a requested text
-representation automatically falls back to Base64 so that the original payload
-bytes can be preserved without producing invalid JSON text.
+For presentation configuration, see [Output Presentation](#output-presentation).
 
 Persistent logging is independent of parent stdout/stderr emission.
 All log destinations may be enabled simultaneously. For example,
@@ -264,6 +253,138 @@ Options:
 -   `--stderr-dir-sr-jsonl <dir>`
 -   `--stderr-dir-incl-stdout <dir>`
 -   `--stderr-dir-incl-stdout-jsonl <dir>`
+
+------------------------------------------------------------------------
+
+## Output Presentation
+
+Controls how event metadata and payloads are presented, independently of
+output destination, event filtering, and child event framing.
+
+For the underlying presentation model, see
+[Raw and Headered Presentation](architecture.md#raw-and-headered-presentation)
+and [JSON Record Presentation](architecture.md#json-record-presentation).
+
+### TXT Header Pattern
+
+The `--txt-header-pattern` option controls which metadata fields appear in
+TXT headers, their order, and the separators between and around them.
+
+The same pattern applies to all Headered parent output and Headered TXT
+log files, including SilentRunner diagnostic events. Raw presentation
+and JSONL logs are not affected.
+
+Without this option, the default header format includes all metadata
+fields available for the corresponding event type, followed by LF.
+
+A pattern consists of metadata field and separator tokens joined by `+`.
+Tokens are case-insensitive. Metadata fields retain their canonical names
+and are presented as `[key=value]`.
+
+Supported metadata field tokens:
+
+| Token | Description |
+| --- | --- |
+| `type` | Event payload type |
+| `tsUtc` | UTC event timestamp with millisecond precision |
+| `executionId` | SilentRunner execution ID |
+| `phase` | Execution phase |
+| `phaseOrderNo` | Execution phase order number |
+| `eventOrderNo` | Event order number |
+| `payloadDropped` | Indicates whether the payload was dropped |
+| `payloadByteCount` | Payload size in bytes |
+| `severity` | SilentRunner diagnostic severity |
+| `parsingToken` | Token used to identify headers during persistent TXT replay |
+
+Supported separator tokens:
+
+| Token | Separator |
+| --- | --- |
+| `s` | Space |
+| `lf` | LF |
+| `crlf` | CRLF |
+
+A pattern must contain at least one supported metadata field.
+Fields and separators may be repeated. Empty or unknown tokens are
+not allowed, and `lf` and `crlf` cannot be combined in the same pattern.
+
+Separators may appear before the first metadata field, between metadata
+fields, and after the last metadata field. No additional separators are
+implicitly inserted between fields or between the header and its payload.
+
+Metadata fields unsupported by a particular event type are omitted,
+together with their associated internal separators. If no metadata fields
+are supported, the header is empty, including all separators.
+
+For the complete projection rules, see
+[TXT Header Pattern Projection](architecture.md#txt-header-pattern-projection).
+
+For example, `severity` is available only for SilentRunner diagnostic
+events. The pattern `type+s+severity+s` therefore produces:
+
+~~~text
+[type=SRDIAGEVENT] [severity=INFO] SilentRunner diagnostic message
+[type=CHILDSTDOUT] Child stdout payload
+~~~
+
+Leading separators are suppressed for the first output block in each
+output target. When a new header is required and the preceding output
+does not end with LF, an automatic newline is inserted, even if the
+projected header is empty. The automatic newline is CRLF when the pattern
+contains `crlf`, and LF otherwise. The same newline sequence terminates
+SilentRunner diagnostic payloads.
+
+Examples:
+
+| Pattern | Result |
+| --- | --- |
+| `tsUtc+s` | Timestamp followed by the payload on the same line |
+| `tsUtc+s+type+s` | Timestamp and event type followed by the payload on the same line |
+| `type+s+tsUtc+lf` | Event type and timestamp on a separate header line |
+| `lf+tsUtc+s+type+lf` | Separate header line with an additional blank line before subsequent headers |
+| `tsUtc+s+severity+s` | Timestamp and, where available, diagnostic severity followed by the payload |
+
+For example:
+
+~~~text
+--txt-header-pattern tsUtc+s
+~~~
+
+produces output such as:
+
+~~~text
+[tsUtc=2026-11-28T14:25:48.993Z] First payload
+[tsUtc=2026-11-28T14:25:49.125Z] Second payload
+~~~
+
+For practical examples of different logging styles and their corresponding
+header patterns, see
+[Tutorial — Customizing TXT headers](tutorial.md#9-customizing-txt-headers).
+Explicitly specifying a header pattern makes Headered TXT logs
+ineligible as persistent replay sources, even if the specified pattern
+produces the same headers as the default format. See [Buffering](#buffering).
+
+Best-effort diagnostics emitted outside the normal execution timeline,
+such as early argument validation errors, do not use the configured
+header pattern.
+
+### JSONL Payload Representation
+
+The `--jsonl-payload-representation` option controls how event payloads are
+represented in JSONL logs. The default is text.
+
+-   `text` -- Write the payload as text.
+-   `base64` -- Write the payload as Base64.
+-   `text+base64` or `base64+text` -- Write both text and Base64
+    representations. The two values are equivalent.
+
+When a child stdout or stderr payload is not valid UTF-8, a requested text
+representation automatically falls back to Base64 so that the original payload
+bytes can be preserved without producing invalid JSON text.
+
+Options:
+
+-   `--txt-header-pattern <pattern>`
 -   `--jsonl-payload-representation <text|base64|text+base64|base64+text>`
 
 ------------------------------------------------------------------------
@@ -309,7 +430,7 @@ output to remain available until the configured replay condition is met.
 SilentRunner supports two replay sources: persistent log files and the
 in-memory execution timeline.
 
-When compatible persistent log files are available, SilentRunner can
+When compatible persistent log sources are configured, SilentRunner can
 replay output from those files instead of retaining the corresponding
 payloads in memory. The following table lists compatible log sources
 in order of preference:
@@ -324,10 +445,23 @@ in order of preference:
 | `--stdout-emit-raw` | `--stdout-dir-raw` | — |
 | `--stderr-emit-child-raw` | `--stderr-dir-child-raw` | — |
 
+Headered TXT logs are eligible as persistent replay sources only when
+`--txt-header-pattern` is not explicitly specified. Compatible JSONL
+logs remain eligible and are replayed using the configured header pattern.
+
 Delayed Raw parent emission uses the corresponding Raw TXT log file
-when available; otherwise, it falls back to in-memory timeline replay,
-subject to replay buffer limits. Headered TXT and JSONL logs cannot
-serve as Raw replay sources.
+when configured. Headered TXT and JSONL logs cannot serve as Raw replay
+sources. The TXT header pattern does not affect Raw replay.
+
+The need to retain payloads in the execution timeline is determined before
+child execution. If no compatible persistent replay source is configured,
+delayed emission uses in-memory timeline replay, subject to replay buffer
+limits.
+
+If a compatible persistent replay source is configured but no eligible
+source is available during finalization, replay fails. SilentRunner cannot
+fall back to an execution timeline that did not retain the required payloads.
+
 
 Persistent replay reads log files incrementally, but the amount of data
 temporarily retained in memory depends on the replay source and the original

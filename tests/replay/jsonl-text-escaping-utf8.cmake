@@ -61,7 +61,7 @@ sr_assert_exit(r 0)
 
 sr_assert_stderr_contains(
     r
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_stderr_contains(
     r
@@ -93,7 +93,7 @@ string(
 
 string(FIND
     "${parent_header}"
-    "[payloadType=CHILDSTDOUT]"
+    "[type=CHILDSTDOUT]"
     header_type
 )
 string(FIND
@@ -152,7 +152,7 @@ endif()
 list(GET records 0 record)
 
 foreach(field IN ITEMS
-    payloadType
+    type
     payloadRepresentation
     payloadText
     payloadBase64
@@ -162,7 +162,7 @@ foreach(field IN ITEMS
     string(JSON ${field} GET "${record}" "${field}")
 endforeach()
 
-if(NOT payloadType STREQUAL "ChildStdout"
+if(NOT type STREQUAL "ChildStdout"
     OR NOT payloadRepresentation STREQUAL "text"
     OR NOT payloadText STREQUAL "${expected_payload}"
     OR NOT payloadBase64 STREQUAL ""

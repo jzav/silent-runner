@@ -18,12 +18,12 @@ endif()
 
 set(SR_TEST_CHILD_STDOUT_MARKER "SRTEST_STDOUT")
 set(SR_TEST_CHILD_STDERR_MARKER "SRTEST_STDERR")
-set(SR_TEST_CHILD_STDOUT_TXT_PREFIX "[payloadType=CHILDSTDOUT]")
-set(SR_TEST_CHILD_STDERR_TXT_PREFIX "[payloadType=CHILDSTDERR]")
-set(SR_TEST_SRDIAG_TXT_PREFIX "[payloadType=SRDIAGEVENT]")
-set(SR_TEST_SRDIAG_JSONL_PREFIX "{\"payloadType\":\"SrDiagEvent\"")
-set(SR_TEST_CHILD_STDOUT_JSONL_PREFIX "{\"payloadType\":\"ChildStdout\"")
-set(SR_TEST_CHILD_STDERR_JSONL_PREFIX "{\"payloadType\":\"ChildStderr\"")
+set(SR_TEST_CHILD_STDOUT_TXT_PREFIX "[type=CHILDSTDOUT]")
+set(SR_TEST_CHILD_STDERR_TXT_PREFIX "[type=CHILDSTDERR]")
+set(SR_TEST_SRDIAG_TXT_PREFIX "[type=SRDIAGEVENT]")
+set(SR_TEST_SRDIAG_JSONL_PREFIX "{\"type\":\"SrDiagEvent\"")
+set(SR_TEST_CHILD_STDOUT_JSONL_PREFIX "{\"type\":\"ChildStdout\"")
+set(SR_TEST_CHILD_STDERR_JSONL_PREFIX "{\"type\":\"ChildStderr\"")
 set(SR_TEST_JSONL_PAYLOAD_BASE64_FIELD "\"payloadBase64\":")
 set(SR_TEST_EXIT_CLI_ERROR 2)
 set(SR_TEST_FAIL_CMD_EXIT_CODE 7)
@@ -73,6 +73,7 @@ set(SR_TEST_PUBLIC_CLI_HELP_ENTRIES
     "--stderr-dir-child-jsonl <dir>"
     "--stderr-dir-sr-jsonl <dir>"
     "--stderr-dir-incl-stdout-jsonl <dir>"
+    "--txt-header-pattern <pattern>"
     "--jsonl-payload-representation <text|base64|text+base64|base64+text>"
     "--stdout-dir-keep-log <mode>"
     "--stderr-dir-keep-log <mode>"
@@ -251,7 +252,7 @@ function(sr_assert_single_txt_output_payload_equals_file output_path payload_pat
 
     string(FIND
         "${header}"
-        "[payloadType=${payload_type}]"
+        "[type=${payload_type}]"
         payload_type_position
     )
     string(FIND
@@ -607,7 +608,7 @@ function(sr_assert_file_occurrence_count path expected expected_count)
 endfunction()
 
 function(_sr_assert_txt_header_fields text payload_type context)
-    set(payload_type_field "[payloadType=${payload_type}]")
+    set(payload_type_field "[type=${payload_type}]")
     string(FIND "${text}" "${payload_type_field}" payload_type_position)
     if(payload_type_position EQUAL -1)
         message(FATAL_ERROR
@@ -722,7 +723,7 @@ function(_sr_assert_jsonl_default_text path payload_type check_expected expected
             )
         endif()
 
-        string(JSON current_payload_type GET "${line}" payloadType)
+        string(JSON current_payload_type GET "${line}" type)
         if(NOT current_payload_type STREQUAL payload_type)
             continue()
         endif()
@@ -780,7 +781,7 @@ function(_sr_assert_jsonl_default_text path payload_type check_expected expected
 
     if(match_count EQUAL 0)
         message(FATAL_ERROR
-            "No JSONL records with payloadType=${payload_type} in ${path}."
+            "No JSONL records with type=${payload_type} in ${path}."
         )
     endif()
 
@@ -840,7 +841,7 @@ function(sr_assert_jsonl_text_event_sequence path payload_type)
             )
         endif()
 
-        string(JSON current_payload_type GET "${record}" payloadType)
+        string(JSON current_payload_type GET "${record}" type)
         if(NOT current_payload_type STREQUAL "${payload_type}")
             continue()
         endif()
@@ -896,6 +897,165 @@ function(sr_assert_jsonl_text_event_sequence path payload_type)
 endfunction()
 
 
+
+# Extract event keys from canonical single-line TXT headers.
+# Requires controlled payloads without header-like lines and event-level
+# header granularity. Use "ALL" to select all supported event types.
+# Preserve the original output order; never sort the extracted keys.
+function(sr_extract_txt_event_keys text payload_type context out_var)
+    string(TOUPPER "${payload_type}" selected_type)
+    string(REPLACE "\n" ";" lines "${text}")
+    set(keys)
+
+    foreach(line IN LISTS lines)
+        if(NOT "${line}" MATCHES "^\\[type=(CHILDSTDOUT|CHILDSTDERR|SRDIAGEVENT)\\]")
+            continue()
+        endif()
+
+        set(actual_type "${CMAKE_MATCH_1}")
+        if(NOT selected_type STREQUAL "ALL"
+            AND NOT actual_type STREQUAL selected_type)
+            continue()
+        endif()
+
+        if(NOT "${line}" MATCHES "\\[phaseOrderNo=([0-9]+)\\]")
+            message(FATAL_ERROR
+                "Missing or invalid phaseOrderNo in ${context}.\n"
+                "Header: ${line}"
+            )
+        endif()
+        set(phase_order_no "${CMAKE_MATCH_1}")
+
+        if(NOT "${line}" MATCHES "\\[eventOrderNo=([0-9]+)\\]")
+            message(FATAL_ERROR
+                "Missing or invalid eventOrderNo in ${context}.\n"
+                "Header: ${line}"
+            )
+        endif()
+        set(event_order_no "${CMAKE_MATCH_1}")
+
+        list(APPEND keys "${phase_order_no}:${event_order_no}")
+    endforeach()
+
+    if(NOT keys)
+        message(FATAL_ERROR
+            "No ${payload_type} TXT event keys found in ${context}."
+        )
+    endif()
+
+    set(${out_var} "${keys}" PARENT_SCOPE)
+endfunction()
+
+# Extract event keys from JSONL records in their original file order.
+# Use "ALL" to select all event types.
+function(sr_extract_jsonl_event_keys path payload_type out_var)
+    if(NOT EXISTS "${path}")
+        message(FATAL_ERROR "Expected JSONL file does not exist: ${path}")
+    endif()
+
+    string(TOUPPER "${payload_type}" selected_type)
+    file(STRINGS "${path}" records ENCODING UTF-8)
+    set(keys)
+
+    foreach(record IN LISTS records)
+        if("${record}" STREQUAL "")
+            continue()
+        endif()
+
+        string(JSON object_type TYPE "${record}")
+        if(NOT object_type STREQUAL "OBJECT")
+            message(FATAL_ERROR
+                "Expected JSON object in ${path}.\n"
+                "Record: ${record}"
+            )
+        endif()
+
+        string(JSON actual_type GET "${record}" type)
+        string(TOUPPER "${actual_type}" actual_type)
+        if(NOT selected_type STREQUAL "ALL"
+            AND NOT actual_type STREQUAL selected_type)
+            continue()
+        endif()
+
+        string(JSON phase_order_type TYPE "${record}" phaseOrderNo)
+        string(JSON event_order_type TYPE "${record}" eventOrderNo)
+        string(JSON phase_order_no GET "${record}" phaseOrderNo)
+        string(JSON event_order_no GET "${record}" eventOrderNo)
+
+        if(NOT phase_order_type STREQUAL "NUMBER"
+            OR NOT event_order_type STREQUAL "NUMBER"
+            OR NOT "${phase_order_no}" MATCHES "^[0-9]+$"
+            OR NOT "${event_order_no}" MATCHES "^[0-9]+$")
+            message(FATAL_ERROR
+                "Invalid JSONL event key in ${path}.\n"
+                "Record: ${record}"
+            )
+        endif()
+
+        list(APPEND keys "${phase_order_no}:${event_order_no}")
+    endforeach()
+
+    if(NOT keys)
+        message(FATAL_ERROR
+            "No ${payload_type} JSONL event keys found in ${path}."
+        )
+    endif()
+
+    set(${out_var} "${keys}" PARENT_SCOPE)
+endfunction()
+
+# Compare event keys numerically by phaseOrderNo, then eventOrderNo.
+# Gaps are valid because output targets filter the execution timeline.
+# The event order number may reset when the phase order number increases.
+function(sr_assert_event_keys_strictly_increasing keys context)
+    if(NOT keys)
+        message(FATAL_ERROR "Empty event key sequence in ${context}.")
+    endif()
+
+    set(previous_key "")
+
+    foreach(key IN LISTS keys)
+        if(NOT "${key}" MATCHES "^([0-9]+):([0-9]+)$")
+            message(FATAL_ERROR
+                "Invalid event key in ${context}: ${key}"
+            )
+        endif()
+
+        set(phase_order_no "${CMAKE_MATCH_1}")
+        set(event_order_no "${CMAKE_MATCH_2}")
+
+        if(NOT previous_key STREQUAL "")
+            if(phase_order_no LESS previous_phase_order_no
+                OR (phase_order_no EQUAL previous_phase_order_no
+                    AND event_order_no LESS_EQUAL previous_event_order_no))
+                message(FATAL_ERROR
+                    "Event keys are not strictly increasing in ${context}.\n"
+                    "Previous: ${previous_key}\n"
+                    "Current:  ${key}"
+                )
+            endif()
+        endif()
+
+        set(previous_key "${key}")
+        set(previous_phase_order_no "${phase_order_no}")
+        set(previous_event_order_no "${event_order_no}")
+    endforeach()
+endfunction()
+
+# Compare complete event key sequences from the same execution without sorting.
+# Both sequences must be nonempty and strictly increasing.
+function(sr_assert_event_key_sequences_equal actual expected context)
+    sr_assert_event_keys_strictly_increasing("${actual}" "${context} (actual)")
+    sr_assert_event_keys_strictly_increasing("${expected}" "${context} (expected)")
+
+    if(NOT "${actual}" STREQUAL "${expected}")
+        message(FATAL_ERROR
+            "Event key sequences differ in ${context}.\n"
+            "Expected: ${expected}\n"
+            "Actual:   ${actual}"
+        )
+    endif()
+endfunction()
 
 function(sr_assert_path_exists path)
     if(NOT EXISTS "${path}")

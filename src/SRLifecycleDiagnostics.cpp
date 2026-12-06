@@ -1,5 +1,6 @@
 #include "SRLifecycleDiagnostics.h"
 #include <fstream>
+#include <filesystem>
 #include <mutex>
 
 #include "FileHelpers.h"
@@ -17,12 +18,10 @@ std::mutex& ProbeLogMutex_() noexcept {
 }
 
 bool TouchProbeLogFile_(const std::wstring& path) {
-    const auto pathBytes = FileHelpers::WideToUtf8(path);
-    if (pathBytes.empty()) return false;
+    if (path.empty()) return false;
 
-    const std::string narrowPath(pathBytes.begin(), pathBytes.end());
     std::ofstream out(
-        narrowPath,
+        std::filesystem::path(path),
         std::ios::out | std::ios::app | std::ios::binary
     );
 
@@ -31,16 +30,14 @@ bool TouchProbeLogFile_(const std::wstring& path) {
 
 bool AppendProbeLogBytes_(
     const std::wstring& path,
-    const std::vector<char>& bytes
+    std::string_view bytes
 ) {
     if (bytes.empty()) return true;
 
-    const auto pathBytes = FileHelpers::WideToUtf8(path);
-    if (pathBytes.empty()) return false;
+    if (path.empty()) return false;
 
-    const std::string narrowPath(pathBytes.begin(), pathBytes.end());
     std::ofstream out(
-        narrowPath,
+        std::filesystem::path(path),
         std::ios::out | std::ios::app | std::ios::binary
     );
     if (!out) return false;
@@ -79,7 +76,7 @@ static std::wstring FormatPrefixedLine_(
     line += SR::DiagnosticSeverityToPrefix(severity);
 
     line += L"[PHASE=";
-    line += TextHelpers::ToUpperAsciiCopy(std::wstring(SR::LifecyclePhaseToString(phase)));
+    line += SR::LifecyclePhaseToUppercaseString(phase);
     line += L"] ";
 
     line += msg;
@@ -188,7 +185,7 @@ void SRLifecycleDiagnostics::ProbeLine(const std::wstring& msg) {
             FileHelpers::MakeEventUtcTimestamp() +
             L"] " +
             msg;
-        const auto bytes = FileHelpers::WideToUtf8(line);
+        const auto bytes = TextHelpers::Utf16ToUtf8(line);
         if (bytes.empty()) return;
 
         std::lock_guard<std::mutex> lock(ProbeLogMutex_());

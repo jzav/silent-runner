@@ -8,14 +8,14 @@
 #include <string>
 
 #include "SRJobTypes.h"
-#include "SRPhaseTimelineEntry.h"
+#include "SRTimelineEntry.h"
 
 // Pending-job snapshot contract.
 //
 // SRJobTypes.h contains the job/result state model.
-// SRPhaseTimelineEntry.h contains the timeline entry payload models.
+// SRTimelineEntry.h contains the timeline entry payload models.
 // PendingJob combines both layers and is therefore kept separate to avoid
-// a header cycle between SRJobTypes.h and SRPhaseTimelineEntry.h.
+// a header cycle between SRJobTypes.h and SRTimelineEntry.h.
 
 namespace SR {
 

@@ -81,20 +81,24 @@ diagnostic severity.
 
 Important metadata fields include:
 
-- `payloadType` -- Identifies child stdout, child stderr, or a SilentRunner
+- `type` -- Identifies child stdout, child stderr, or a SilentRunner
   diagnostic event.
 - `tsUtc` -- UTC event timestamp with millisecond precision.
 - `executionId` -- Identifies the SilentRunner execution.
-- `phase` -- Identifies the execution phase (`PREPARE` or `RUNTIME`).
-- `phaseOrderNo` -- Orders events within their execution phase.
-- `eventOrderNo` -- Orders events across the execution timeline.
+- `phase` -- Execution phase name (`PREPARE` or `RUNTIME`).
+- `phaseOrderNo` -- Numeric execution phase identifier (`1` for Prepare, `2` for Runtime).
+- `eventOrderNo` -- Event order number within the execution phase, starting at zero.
+
+Together, `phaseOrderNo` and `eventOrderNo` establish event ordering
+across the execution timeline.
 
 Metadata belongs to the event itself. How that metadata is exposed depends on
 the output representation described below. Headered TXT exposes metadata in
 event headers, while JSONL exposes it as JSON properties. Raw presentation
 preserves the original child bytes without metadata.
 
-Event order numbers visible in an individual output need not be consecutive.
+Within each execution phase, event order numbers visible in an individual
+output need not be consecutive.
 Each output target independently filters the common execution timeline, so
 events excluded by that filter do not appear in its output.
 
@@ -114,8 +118,8 @@ For example, a stdout-only target passes only child stdout events,
 while stderr-child-only and stderr-sr-only targets pass different
 subsets of events.
 
-Consequently, event numbers visible in a particular output do not
-necessarily form a continuous sequence. Apparently missing event
+Consequently, event order numbers visible in a particular output do not
+necessarily form a continuous sequence within each execution phase. Apparently missing event
 numbers do not by themselves indicate that events were lost. They
 may correspond to events that did not pass the output worker's
 filter, including its diagnostic-level filtering.
@@ -140,10 +144,9 @@ Output Destination
     └── Presentation: Raw / Headered / JSON record
 ```
 
-**Parent output channels** are stdout and stderr. **Log file formats**
-are TXT and JSONL. Raw and Headered presentation are supported by parent
-output and TXT log files; JSON record presentation applies only to JSONL
-log files.
+**Parent output channels** are stdout and stderr.
+**Log file formats** are TXT (`.log` extension) and JSONL.
+Raw and Headered presentation are supported by parent output and TXT log files. JSON record presentation applies only to JSONL log files.
 
 In Headered presentation, child event framing determines how headers
 are applied to child stdout/stderr events. JSON record presentation writes one
@@ -166,6 +169,14 @@ framing does not affect the resulting byte stream.
 
 **Headered** adds headers containing event metadata.
 
+The default header format includes all metadata fields available for the corresponding event type. A custom header pattern can select and reorder metadata fields and define their separators.
+
+Parent emission and persistent TXT logging share the same header
+formatting rules. Custom header patterns do not change the underlying event metadata, event boundaries, or header granularity.
+
+For configuration details, see
+[TXT Header Pattern](parameters.md#txt-header-pattern).
+
 With `chunk` framing, consecutive child events of the same payload
 type may share a single header. The header contains metadata from
 the first event in the block; subsequent event boundaries are not
@@ -177,10 +188,69 @@ With `lf`, `newline`, or `crlf` framing, each child stdout/stderr line
 SilentRunner diagnostic events always receive individual headers,
 regardless of child event framing.
 
-When a new header must be written and the preceding child payload
-does not end at the start of a new line, SilentRunner inserts an LF
-separator before the header. This separator belongs to the Headered
-presentation and is not part of the child payload itself.
+When a new header is required and the preceding output does not
+end with LF, SilentRunner inserts an automatic newline.
+This newline belongs to the Headered presentation and is not part of
+the child payload itself.
+
+The automatic newline is LF by default, or CRLF when the configured
+header pattern contains the `crlf` token. The same newline sequence is
+used to terminate SilentRunner diagnostic payloads.
+
+Leading separators are suppressed for the first output block in each
+output target. Trailing separators separate the header from its payload.
+
+The default header format ends with LF. A custom header pattern
+determines its own trailing separators, allowing the payload to
+continue on the same line as the header.
+
+##### TXT Header Pattern Projection
+
+A custom header pattern is projected onto the metadata fields supported
+by each event type. Leading, internal, and trailing separator sequences
+are distinguished according to their positions in the original pattern.
+
+~~~mermaid
+flowchart TB
+    subgraph ORIGINAL["Original pattern"]
+        direction LR
+        O1["lf"] ~~~ O2["severity + s"] ~~~ O3["type"]
+        O3 ~~~ O4["s + severity"] ~~~ O5["lf + tsUtc"]
+        O5 ~~~ O6["s + severity"] ~~~ O7["s"]
+    end
+
+    subgraph PROJECTED["Projected pattern for child stdout/stderr"]
+        direction LR
+        P1["lf"] ~~~ P2["type"] ~~~ P3["lf + tsUtc"] ~~~ P4["s"]
+    end
+
+    ORIGINAL --> PROJECTED
+
+    classDef ignored stroke:#c44,stroke-dasharray:4 3;
+    classDef preserved stroke:#39844a;
+    class O2,O4,O6 ignored;
+    class O3,O5,P2,P3 preserved;
+~~~
+
+The dashed elements are omitted because `severity` is not supported
+by child stdout or stderr events.
+
+- **Rule 1 – No Supported Metadata Fields:** If no metadata fields are
+  supported, the projected header is empty, including all separators.
+- **Rule 2 – Beginning:** Preserve the original leading separators
+  and omit everything between them and the first supported metadata field.
+- **Rule 3 – Middle:** Preserve each subsequent supported metadata field
+  together with the separator sequence immediately preceding it in the
+  original pattern.
+- **Rule 4 – End:** Preserve the original trailing separators and omit
+  everything between the last supported metadata field and those separators.
+
+Rule 1 takes precedence over Rules 2–4. For example, `lf+severity+s`
+produces an empty header for child stdout and stderr events.
+
+Automatic newline insertion and leading separator suppression for the
+first output block are independent of pattern projection, including
+when the projected header is empty.
 
 #### JSON Record Presentation
 
@@ -194,3 +264,6 @@ child event framing for all events passing the filter.
 The `--jsonl-payload-representation` option does not change event
 boundaries. It controls only how the payload of each individual
 event is represented inside its JSONL record.
+
+For configuration details, see
+[JSONL Payload Representation](parameters.md#jsonl-payload-representation).

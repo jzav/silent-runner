@@ -67,11 +67,14 @@ else()
         src/SRReplayJobsBatch.cpp
         src/SRTimelineLocationResolveBatch.cpp
         src/SRPendingJobDiagnostics.cpp
-        src/SRPhaseTimelineEntryFormatter.cpp
-        src/SRPhaseTimelineEntryJsonlParser.cpp
-        src/SRPhaseTimelineEntryTxtHeaderParser.cpp
-        src/SRPhaseTimelineEntrySchemaData.cpp
-        src/SRPhaseTimelineEntry.cpp
+        src/SRTxtBlockHeaderFormatter.cpp
+        src/SRTxtBlockHeaderPatternConfigsBuilder.cpp
+        src/SRTxtBlockFormatter.cpp
+        src/SRTimelineEntryJsonlFormatter.cpp
+        src/SRTimelineEntryJsonlParser.cpp
+        src/SRTxtBlockHeaderParser.cpp
+        src/SRTimelineEntrySchemaData.cpp
+        src/SRTimelineEntry.cpp
         src/SRPhaseTimeline.cpp
         src/SRExecutionTimeline.cpp
         src/SRExecutionTimelineDiagnostics.cpp
@@ -168,8 +171,6 @@ if(BUILD_TESTING)
     sr_add_script_test(parser.stderr-child-newline-max-boundaries     parser/stderr-child-newline-max-boundaries.cmake)
     sr_add_script_test(parser.newline-max-requires-framing            parser/newline-max-requires-framing.cmake)
     sr_add_script_test(parser.new-output-options-missing-duplicate    parser/new-output-options-missing-duplicate.cmake)
-    sr_add_script_test(parser.jsonl-payload-representation-values       parser/jsonl-payload-presentation-values.cmake)
-    sr_add_script_test(parser.jsonl-payload-representation-invalid      parser/jsonl-payload-presentation-invalid.cmake)
 
 
     # id
@@ -312,7 +313,6 @@ if(BUILD_TESTING)
     sr_add_script_test(emit.stderr-source-conflict.child-sr                emit/stderr-source-conflict-child-sr.cmake)
     sr_add_script_test(emit.stderr-source-conflict.child-incl-stdout       emit/stderr-source-conflict-child-incl-stdout.cmake)
     sr_add_script_test(emit.stderr-source-conflict.sr-incl-stdout          emit/stderr-source-conflict-sr-incl-stdout.cmake)
-    sr_add_script_test(emit.lf-event-headers                       emit/lf-event-headers.cmake)
 
     # framing
     sr_add_script_test(framing.stdout-lf-events                  framing/stdout-lf-events.cmake)
@@ -336,9 +336,6 @@ if(BUILD_TESTING)
     sr_add_script_test(replay.stderr-sr-txt-end                   replay/stderr-sr-txt-end.cmake)
     sr_add_script_test(replay.stderr-incl-stdout-jsonl-end         replay/stderr-incl-stdout-jsonl-end.cmake)
     sr_add_script_test(replay.stderr-sr-jsonl-failure              replay/stderr-sr-jsonl-failure.cmake)
-    sr_add_script_test(replay.stdout-txt-lf-events                 replay/stdout-txt-lf-events.cmake)
-    sr_add_script_test(replay.stderr-incl-stdout-txt-framing       replay/stderr-incl-stdout-txt-framing.cmake)
-    sr_add_script_test(replay.timeline-lf-events                   replay/timeline-lf-events.cmake)
     sr_add_script_test(replay.txt-event-without-final-newline      replay/txt-event-without-final-newline.cmake)
     sr_add_script_test(replay.txt-header-like-child-payload        replay/txt-header-like-child-payload.cmake)
     sr_add_script_test(replay.txt-large-event                      replay/txt-large-event.cmake)
@@ -355,7 +352,6 @@ if(BUILD_TESTING)
 
     # logging
     sr_add_script_test(logging.stdout-txt                          logging/stdout-txt.cmake)
-    sr_add_script_test(logging.lf-event-headers                    logging/lf-event-headers.cmake)
 
 
     sr_add_script_test(logging.stdout-jsonl                        logging/stdout-jsonl.cmake)
@@ -374,9 +370,6 @@ if(BUILD_TESTING)
     sr_add_script_test(logging.stderr-sr-jsonl.success             logging/stderr-sr-jsonl-success.cmake)
     sr_add_script_test(logging.stderr-sr-jsonl.failure             logging/stderr-sr-jsonl-failure.cmake)
     sr_add_script_test(logging.verbose-final-summary-jsonl          logging/verbose-final-summary-jsonl.cmake)
-    sr_add_script_test(logging.jsonl-representation-base64            logging/jsonl-presentation-base64.cmake)
-    sr_add_script_test(logging.jsonl-representation-text-and-base64   logging/jsonl-presentation-text-and-base64.cmake)
-    sr_add_script_test(logging.jsonl-invalid-utf8-fallback          logging/jsonl-invalid-utf8-fallback.cmake)
     sr_add_script_test(logging.jsonl-event-identity                      logging/jsonl-event-identity.cmake)
 
     sr_add_script_test(logging.stderr-incl-stdout-txt.success      logging/stderr-incl-stdout-txt-success.cmake)
@@ -391,6 +384,18 @@ if(BUILD_TESTING)
     sr_add_script_test(logging.collision.stdout-txt.failure   logging/collision-stdout-txt-failure.cmake)
     sr_add_script_test(logging.collision.stdout-jsonl.success logging/collision-stdout-jsonl-success.cmake)
     sr_add_script_test(logging.stdout-dir-points-to-file           logging/stdout-dir-points-to-file.cmake)
+
+    # presentation
+    sr_add_script_test(presentation.txt-header-pattern-validation    presentation/txt-header-pattern-validation.cmake)
+    sr_add_script_test(presentation.txt-header-pattern-formatting    presentation/txt-header-pattern-formatting.cmake)
+    sr_add_script_test(presentation.txt-header-pattern-replay-eligibility    presentation/txt-header-pattern-replay-eligibility.cmake)
+    sr_add_script_test(presentation.emitting-lf-event-headers          presentation/emitting-lf-event-headers.cmake)
+    sr_add_script_test(presentation.logging-lf-event-headers           presentation/logging-lf-event-headers.cmake)
+    sr_add_script_test(presentation.jsonl-representation-base64        presentation/jsonl-representation-base64.cmake)
+    sr_add_script_test(presentation.jsonl-representation-text-and-base64 presentation/jsonl-representation-text-and-base64.cmake)
+    sr_add_script_test(presentation.jsonl-invalid-utf8-fallback        presentation/jsonl-invalid-utf8-fallback.cmake)
+    sr_add_script_test(presentation.jsonl-payload-representation-values  presentation/jsonl-payload-representation-values.cmake)
+    sr_add_script_test(presentation.jsonl-payload-representation-invalid presentation/jsonl-payload-representation-invalid.cmake)
 
     # retention
     sr_add_script_test(retention.stdout.success-on-success                retention/stdout-success-on-success.cmake)
@@ -473,4 +478,12 @@ if(BUILD_TESTING)
     sr_add_script_test(cross.failure-hook-with-failure-retention    cross/failure-hook-with-failure-retention.cmake)
     sr_add_script_test(cross.no-diagnostic-channel                  cross/no-diagnostic-channel.cmake)
     sr_add_script_test(cross.no-parent-diagnostics-with-sr-log           cross/no-parent-diagnostics-with-sr-log.cmake)
+
+    # ordering
+    sr_add_script_test(ordering.event-identity                        ordering/event-identity.cmake)
+    sr_add_script_test(ordering.worker-consistency                   ordering/worker-consistency.cmake)
+    sr_add_script_test(ordering.filtered-targets                     ordering/filtered-targets.cmake)
+    sr_add_script_test(ordering.replay-consistency                    ordering/replay-consistency.cmake)
+    sr_add_script_test(ordering.concurrent-producers                  ordering/concurrent-producers.cmake)
+    sr_add_script_test(ordering.payload-integrity                     ordering/payload-integrity.cmake)
 endif()

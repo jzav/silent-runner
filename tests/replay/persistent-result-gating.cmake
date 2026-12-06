@@ -25,7 +25,7 @@ sr_assert_exit(success_case 0)
 sr_assert_stdout_empty(success_case)
 sr_assert_stderr_not_contains(
     success_case
-    "[PARENT-REPLAY] Replay completed with result"
+    "PARENT-REPLAY: Replay completed with result"
 )
 
 sr_assert_file_not_empty("${success_final_log}")
@@ -62,7 +62,7 @@ sr_assert_exit(
 sr_assert_stdout_empty(failure_case)
 sr_assert_stderr_not_contains(
     failure_case
-    "[PARENT-REPLAY] Replay completed with result"
+    "PARENT-REPLAY: Replay completed with result"
 )
 
 sr_assert_file_not_empty("${failure_final_log}")

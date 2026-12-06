@@ -108,12 +108,12 @@ bool SRParentReplayRouter::ReplayToParent(
     }
 
     lifecycleDiag_->ProbeLine(
-        std::wstring(L"[PARENT-REPLAY] Replay starts; executionSucceeded=") +
+        std::wstring(L"PARENT-REPLAY: Replay starts; executionSucceeded=") +
         (executionSucceeded ? L"true" : L"false")
     );
 
     lifecycleDiag_->ProbeLine(
-        std::wstring(L"[PARENT-REPLAY] Dependencies; executionTimeline=") +
+        std::wstring(L"PARENT-REPLAY: Dependencies; executionTimeline=") +
         (executionTimeline_ ? L"set" : L"null") +
         L" replayTxtToParent=" +
         (replayTxtToParent_ ? L"set" : L"null") +
@@ -130,7 +130,7 @@ bool SRParentReplayRouter::ReplayToParent(
             parameters
         )) {
         lifecycleDiag_->ProbeLine(
-            L"[PARENT-REPLAY] Failed to build replay parameters"
+            L"PARENT-REPLAY: Failed to build replay parameters"
         );
         return false;
     }
@@ -147,7 +147,7 @@ bool SRParentReplayRouter::ReplayToParent(
         );
 
     lifecycleDiag_->ProbeLine(
-        L"[PARENT-REPLAY] Replay plan; " + replayPlan
+        L"PARENT-REPLAY: Replay plan; " + replayPlan
     );
 
     bool succeeded = true;
@@ -157,20 +157,20 @@ bool SRParentReplayRouter::ReplayToParent(
             SR::ParentReplaySource::Timeline
         )) {
         lifecycleDiag_->ProbeLine(
-            L"[PARENT-REPLAY] Dispatching timeline replay"
+            L"PARENT-REPLAY: Dispatching timeline replay"
         );
 
         bool timelineSucceeded = false;
         if (!executionTimeline_) {
             lifecycleDiag_->ProbeLine(
-                L"[PARENT-REPLAY] Timeline replay dependency is missing"
+                L"PARENT-REPLAY: Timeline replay dependency is missing"
             );
         } else {
             timelineSucceeded = ReplayTimeline_(parameters);
         }
 
         lifecycleDiag_->ProbeLine(
-            std::wstring(L"[PARENT-REPLAY] Timeline replay finished; result=") +
+            std::wstring(L"PARENT-REPLAY: Timeline replay finished; result=") +
             (timelineSucceeded ? L"ok" : L"failed")
         );
         succeeded = timelineSucceeded && succeeded;
@@ -181,13 +181,13 @@ bool SRParentReplayRouter::ReplayToParent(
             SR::ParentReplaySource::Jsonl
         )) {
         lifecycleDiag_->ProbeLine(
-            L"[PARENT-REPLAY] Dispatching JSONL replay"
+            L"PARENT-REPLAY: Dispatching JSONL replay"
         );
 
         bool jsonlSucceeded = false;
         if (!replayJsonlToParent_) {
             lifecycleDiag_->ProbeLine(
-                L"[PARENT-REPLAY] JSONL replay dependency is missing"
+                L"PARENT-REPLAY: JSONL replay dependency is missing"
             );
         } else {
             jsonlSucceeded =
@@ -195,7 +195,7 @@ bool SRParentReplayRouter::ReplayToParent(
         }
 
         lifecycleDiag_->ProbeLine(
-            std::wstring(L"[PARENT-REPLAY] JSONL replay finished; result=") +
+            std::wstring(L"PARENT-REPLAY: JSONL replay finished; result=") +
             (jsonlSucceeded ? L"ok" : L"failed")
         );
         succeeded = jsonlSucceeded && succeeded;
@@ -206,13 +206,13 @@ bool SRParentReplayRouter::ReplayToParent(
             SR::ParentReplaySource::Txt
         )) {
         lifecycleDiag_->ProbeLine(
-            L"[PARENT-REPLAY] Dispatching TXT replay"
+            L"PARENT-REPLAY: Dispatching TXT replay"
         );
 
         bool txtSucceeded = false;
         if (!replayTxtToParent_) {
             lifecycleDiag_->ProbeLine(
-                L"[PARENT-REPLAY] TXT replay dependency is missing"
+                L"PARENT-REPLAY: TXT replay dependency is missing"
             );
         } else {
             txtSucceeded =
@@ -220,24 +220,24 @@ bool SRParentReplayRouter::ReplayToParent(
         }
 
         lifecycleDiag_->ProbeLine(
-            std::wstring(L"[PARENT-REPLAY] TXT replay finished; result=") +
+            std::wstring(L"PARENT-REPLAY: TXT replay finished; result=") +
             (txtSucceeded ? L"ok" : L"failed")
         );
         succeeded = txtSucceeded && succeeded;
     }
 
     lifecycleDiag_->DebugLine(
-        std::wstring(L"[PARENT-REPLAY] Replay completed with result ") +
+        std::wstring(L"PARENT-REPLAY: Replay completed with result ") +
         (succeeded ? L"ok" : L"failed") +
         L" using plan: " +
         replayPlan
     );
     lifecycleDiag_->ProbeLine(
-        std::wstring(L"[PARENT-REPLAY] Replay ends; result=") +
+        std::wstring(L"PARENT-REPLAY: Replay ends; result=") +
         (succeeded ? L"ok" : L"failed")
     );
     lifecycleDiag_->ProbeLine(
-        std::wstring(L"[PARENT-REPLAY] ReplayToParent leave; result=") +
+        std::wstring(L"PARENT-REPLAY: ReplayToParent leave; result=") +
         (succeeded ? L"ok" : L"failed")
     );
 
@@ -286,7 +286,7 @@ bool SRParentReplayRouter::BuildStdoutReplayParameters_(
 
     if (lifecycleDiag_) {
         lifecycleDiag_->ProbeLine(
-            std::wstring(L"[PARENT-REPLAY] Stdout decision; emitMode=") +
+            std::wstring(L"PARENT-REPLAY: Stdout decision; emitMode=") +
             SR::EmitModeToString(emitMode) +
             L" executionSucceeded=" +
             (executionSucceeded ? L"true" : L"false") +
@@ -306,6 +306,7 @@ bool SRParentReplayRouter::BuildStdoutReplayParameters_(
     } else {
         SelectPersistentReplaySource_(
             parameters.target,
+            policySnapshot.txtHeaderPatternSpecified,
             replayLogPaths,
             parameters
         );
@@ -313,7 +314,7 @@ bool SRParentReplayRouter::BuildStdoutReplayParameters_(
 
     if (lifecycleDiag_) {
         lifecycleDiag_->ProbeLine(
-            L"[PARENT-REPLAY] Stdout source selected; " +
+            L"PARENT-REPLAY: Stdout source selected; " +
             FormatReplayParameterSet_(L"stdout", parameters)
         );
     }
@@ -341,7 +342,7 @@ bool SRParentReplayRouter::BuildStderrReplayParameters_(
 
     if (lifecycleDiag_) {
         lifecycleDiag_->ProbeLine(
-            std::wstring(L"[PARENT-REPLAY] Stderr decision; emitMode=") +
+            std::wstring(L"PARENT-REPLAY: Stderr decision; emitMode=") +
             SR::EmitModeToString(emitMode) +
             L" target=" +
             SR::JobTargetNameToString(parameters.target) +
@@ -363,6 +364,7 @@ bool SRParentReplayRouter::BuildStderrReplayParameters_(
     } else {
         SelectPersistentReplaySource_(
             parameters.target,
+            policySnapshot.txtHeaderPatternSpecified,
             replayLogPaths,
             parameters
         );
@@ -370,12 +372,11 @@ bool SRParentReplayRouter::BuildStderrReplayParameters_(
 
     if (lifecycleDiag_) {
         lifecycleDiag_->ProbeLine(
-
-            L"[PARENT-REPLAY] Stderr source selected; " +
+            L"PARENT-REPLAY: Stderr source selected; " +
             FormatReplayParameterSet_(L"stderr", parameters)
         );
         lifecycleDiag_->ProbeLine(
-            L"[PARENT-REPLAY] BuildStderrReplayParameters_ leave; " +
+            L"PARENT-REPLAY: BuildStderrReplayParameters_ leave; " +
             FormatReplayParameterSet_(L"stderr", parameters)
         );
     }
@@ -384,6 +385,7 @@ bool SRParentReplayRouter::BuildStderrReplayParameters_(
 }
 void SRParentReplayRouter::SelectPersistentReplaySource_(
     SR::JobTarget parentTarget,
+    bool txtHeaderPatternSpecified,
     const std::vector<TargetLogPathBinding>& replayLogPaths,
     SR::ParentReplayParameterSet& parameters
 ) const noexcept {
@@ -393,6 +395,12 @@ void SRParentReplayRouter::SelectPersistentReplaySource_(
     const std::wstring* selectedPath = nullptr;
     for (const auto& source : replaySourceLayout_.entries) {
         if (source.parentTarget != parentTarget) {
+            continue;
+        }
+        if (!SR::IsPersistentReplaySourceEligible(
+                source.sourceTarget,
+                txtHeaderPatternSpecified
+            )) {
             continue;
         }
         const std::wstring* sourcePath = nullptr;

@@ -3,3 +3,9 @@ sr_test_init(DESCRIPTION "Uses Script/Executable mode by default and passes chil
 sr_run(r ARGS "${SR_ECHO_ARGS}" normal-child-argument)
 sr_assert_exit(r 0)
 sr_assert_stdout_contains(r "ARG1=[normal-child-argument]")
+# An equals sign in a child script path must not change argument parsing.
+set(script_with_equals "${SR_TEST_ROOT}/child=script.cmd")
+configure_file("${SR_ECHO_ARGS}" "${script_with_equals}" COPYONLY)
+sr_run(child_path_with_equals ARGS "${script_with_equals}" "normal-child-argument")
+sr_assert_exit(child_path_with_equals 0)
+sr_assert_stdout_contains(child_path_with_equals "ARG1=[normal-child-argument]")

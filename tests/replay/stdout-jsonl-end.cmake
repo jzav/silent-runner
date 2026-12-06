@@ -18,7 +18,7 @@ sr_run(r ARGS
 )
 sr_assert_exit(r 0)
 
-sr_assert_stderr_contains(r "[PARENT-REPLAY] Replay completed with result ok using plan: ")
+sr_assert_stderr_contains(r "PARENT-REPLAY: Replay completed with result ok using plan: ")
 sr_assert_stderr_contains(r "stdout={target=StdoutParent source=Jsonl path=${expected_running_log_native}}")
 
 sr_assert_stdout_txt_header(r "CHILDSTDOUT")

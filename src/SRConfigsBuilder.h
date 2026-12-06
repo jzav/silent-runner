@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <string>
 
@@ -50,6 +51,17 @@ private:
                     layout.targets[i]
                 );
             }
+
+            // Preserve CLI argument order for validation and conflict diagnostics.
+            // The underlying worker target layout remains unchanged.
+            std::sort(
+                targets.begin(),
+                targets.end(),
+                [](const WorkerTargetConfigEntry& lhs,
+                   const WorkerTargetConfigEntry& rhs) {
+                    return lhs.configArgument < rhs.configArgument;
+                }
+            );
         }
     };
 

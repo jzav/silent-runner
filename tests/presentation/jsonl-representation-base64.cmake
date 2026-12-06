@@ -31,7 +31,7 @@ sr_assert_stdout_empty(r)
 
 sr_assert_stderr_contains(
     r
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_stderr_contains(
     r
@@ -41,7 +41,7 @@ sr_assert_stderr_contains(
 # Successful replay proves that the Base64 representation is consumable by
 # the JSONL replay parser. The child markers additionally prove that decoded
 # bytes reach the parent emitter.
-sr_assert_stderr_contains(r "fullCmdLine=")
+sr_assert_stderr_contains(r "FULL_CMD_LINE=")
 sr_assert_stderr_occurrence_count(
     r
     "${SR_TEST_CHILD_STDOUT_MARKER}"
@@ -64,7 +64,7 @@ set(seen_sr 0)
 
 foreach(record IN LISTS records)
     foreach(field IN ITEMS
-        payloadType
+        type
         payloadRepresentation
         payloadText
         payloadBase64
@@ -88,7 +88,7 @@ foreach(record IN LISTS records)
         )
     endif()
 
-    if(payloadType STREQUAL "ChildStdout")
+    if(type STREQUAL "ChildStdout")
         math(EXPR seen_stdout "${seen_stdout} + 1")
 
         if(NOT payloadByteCount STREQUAL "15"
@@ -99,7 +99,7 @@ foreach(record IN LISTS records)
             )
         endif()
 
-    elseif(payloadType STREQUAL "ChildStderr")
+    elseif(type STREQUAL "ChildStderr")
         math(EXPR seen_stderr "${seen_stderr} + 1")
 
         if(NOT payloadByteCount STREQUAL "15"
@@ -110,7 +110,7 @@ foreach(record IN LISTS records)
             )
         endif()
 
-    elseif(payloadType STREQUAL "SrDiagEvent")
+    elseif(type STREQUAL "SrDiagEvent")
         math(EXPR seen_sr "${seen_sr} + 1")
 
         if(payloadByteCount LESS_EQUAL 0)
@@ -121,7 +121,7 @@ foreach(record IN LISTS records)
 
     else()
         message(FATAL_ERROR
-            "Unexpected payload type in combined JSONL log: ${payloadType}"
+            "Unexpected payload type in combined JSONL log: ${type}"
         )
     endif()
 endforeach()

@@ -35,7 +35,7 @@ sr_assert_stderr_not_contains(
 )
 sr_assert_stderr_not_contains(
     r
-    "fullCmdLine="
+    "FULL_CMD_LINE="
 )
 
 sr_assert_file_not_empty("${expected_log}")
@@ -45,7 +45,7 @@ sr_assert_file_txt_header(
 )
 sr_assert_file_contains(
     "${expected_log}"
-    "fullCmdLine="
+    "FULL_CMD_LINE="
 )
 sr_assert_file_not_contains(
     "${expected_log}"

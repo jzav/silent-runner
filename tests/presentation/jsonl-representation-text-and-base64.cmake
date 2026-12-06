@@ -41,14 +41,14 @@ foreach(representation IN ITEMS
     # part of the equality assertion, including the SrDiagEvent branch.
     sr_assert_stderr_contains(
         r
-        "[PARENT-REPLAY] Replay completed with result ok using plan: "
+        "PARENT-REPLAY: Replay completed with result ok using plan: "
     )
     sr_assert_stderr_contains(
         r
         "stderr={target=StderrSrAndChildInclStdoutParent source=Jsonl path=${expected_running_log_native}}"
     )
 
-    sr_assert_stderr_contains(r "fullCmdLine=")
+    sr_assert_stderr_contains(r "FULL_CMD_LINE=")
     sr_assert_stderr_occurrence_count(
         r
         "${SR_TEST_CHILD_STDOUT_MARKER}"
@@ -71,7 +71,7 @@ foreach(representation IN ITEMS
 
     foreach(record IN LISTS records)
         foreach(field IN ITEMS
-            payloadType
+            type
             payloadRepresentation
             payloadText
             payloadBase64
@@ -90,7 +90,7 @@ foreach(representation IN ITEMS
             )
         endif()
 
-        if(payloadType STREQUAL "ChildStdout")
+        if(type STREQUAL "ChildStdout")
             math(EXPR seen_stdout "${seen_stdout} + 1")
 
             if(NOT payloadByteCount STREQUAL "15"
@@ -103,7 +103,7 @@ foreach(representation IN ITEMS
                 )
             endif()
 
-        elseif(payloadType STREQUAL "ChildStderr")
+        elseif(type STREQUAL "ChildStderr")
             math(EXPR seen_stderr "${seen_stderr} + 1")
 
             if(NOT payloadByteCount STREQUAL "15"
@@ -116,7 +116,7 @@ foreach(representation IN ITEMS
                 )
             endif()
 
-        elseif(payloadType STREQUAL "SrDiagEvent")
+        elseif(type STREQUAL "SrDiagEvent")
             math(EXPR seen_sr "${seen_sr} + 1")
 
             if(payloadByteCount LESS_EQUAL 0)
@@ -127,7 +127,7 @@ foreach(representation IN ITEMS
 
         else()
             message(FATAL_ERROR
-                "Unexpected payload type for ${representation}: ${payloadType}"
+                "Unexpected payload type for ${representation}: ${type}"
             )
         endif()
     endforeach()

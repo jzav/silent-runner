@@ -23,7 +23,7 @@ set(parent_stdout_file "${SR_TEST_ROOT}/parent-stdout.bin")
 
 sr_write_lf_terminated_fixture(
     "${fake_header_part}"
-    "[payloadType=CHILDSTDOUT] [tsUtc=2000-01-01T00:00:00.000Z] [phase=RUNTIME][phaseOrderNo=1][eventOrderNo=999] [payloadDropped=FALSE][payloadByteCount=1] [parsingToken=deadbeef]"
+    "[type=CHILDSTDOUT] [tsUtc=2000-01-01T00:00:00.000Z] [phase=RUNTIME][phaseOrderNo=1][eventOrderNo=999] [payloadDropped=FALSE][payloadByteCount=1] [parsingToken=deadbeef]"
 )
 
 sr_write_crlf_terminated_fixture(
@@ -38,9 +38,9 @@ sr_concat_files(
 )
 
 file(SIZE "${payload_file}" payload_size)
-if(NOT payload_size EQUAL 197)
+if(NOT payload_size EQUAL 190)
     message(FATAL_ERROR
-        "Header-like payload fixture construction failed: expected 197 bytes, got ${payload_size}."
+        "Header-like payload fixture construction failed: expected 190 bytes, got ${payload_size}."
     )
 endif()
 
@@ -68,7 +68,7 @@ sr_assert_exit(r 0)
 
 sr_assert_stderr_contains(
     r
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_stderr_contains(
     r
@@ -89,12 +89,12 @@ sr_assert_single_txt_output_payload_equals_file(
 
 sr_assert_file_occurrence_count(
     "${expected_log}"
-    "[payloadType=CHILDSTDOUT]"
+    "[type=CHILDSTDOUT]"
     2
 )
 sr_assert_file_occurrence_count(
     "${parent_stdout_file}"
-    "[payloadType=CHILDSTDOUT]"
+    "[type=CHILDSTDOUT]"
     2
 )
 

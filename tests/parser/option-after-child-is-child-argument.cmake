@@ -3,3 +3,9 @@ sr_test_init(DESCRIPTION "Treats option-like arguments after the child command a
 sr_run(r ARGS "${SR_ECHO_ARGS}" --debug)
 sr_assert_exit(r 0)
 sr_assert_stdout_contains(r "ARG1=[--debug]")
+# Inline option-like values after the child command remain child arguments.
+set(echo_all_args "${SR_TEST_ROOT}/echo-all-args.cmd")
+file(WRITE "${echo_all_args}" "@echo off\r\necho ARGS=[%*]\r\nexit /b 0\r\n")
+sr_run(child_inline_flag ARGS "${echo_all_args}" "--debug=false")
+sr_assert_exit(child_inline_flag 0)
+sr_assert_stdout_contains(child_inline_flag "ARGS=[--debug=false]")

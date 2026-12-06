@@ -39,6 +39,9 @@ public:
     );
 
 private:
+    static constexpr DWORD kReplayBufferSize = 1u << 16;
+    static constexpr char kLf = '\n';
+    static constexpr char kHeaderPrefix[] = "[type=";
     enum class TxtReplayMode {
         Plain,
         Headered

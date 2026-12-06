@@ -56,7 +56,7 @@ foreach(index RANGE 0 1)
     list(GET records ${index} record)
 
     foreach(field IN ITEMS
-        payloadType
+        type
         payloadRepresentation
         payloadText
         payloadBase64
@@ -71,7 +71,7 @@ foreach(index RANGE 0 1)
 
     set(expected_base64 "${expected_base64_${index}}")
 
-    if(NOT payloadType STREQUAL "ChildStdout"
+    if(NOT type STREQUAL "ChildStdout"
         OR NOT payloadRepresentation STREQUAL "base64"
         OR NOT "${payloadText}" STREQUAL ""
         OR NOT "${payloadBase64}" STREQUAL "${expected_base64}"

@@ -14,6 +14,23 @@ bool EqualsOrdinalIgnoreCase(
     std::wstring_view expected
 ) noexcept;
 
+// Narrow strings are interpreted as UTF-8.
+// Invalid UTF-8 input is rejected.
+bool EqualsOrdinalIgnoreCase(
+    std::string_view value,
+    std::string_view expected
+);
+
+bool EqualsOrdinalIgnoreCase(
+    std::wstring_view value,
+    std::string_view expected
+);
+
+bool EqualsOrdinalIgnoreCase(
+    std::string_view value,
+    std::wstring_view expected
+);
+
 bool StartsWith(
     std::string_view text,
     std::string_view prefix
@@ -37,17 +54,17 @@ bool TryParseUInt64(std::wstring_view text, uint64_t& value) noexcept;
 void TrimTrailingNewlines(std::wstring& value);
 
 
-char ToUpperAscii(char ch) noexcept;
-std::string ToUpperAsciiCopy(std::string s);
+std::string Utf16ToUtf8(std::wstring_view text);
 
-wchar_t ToUpperAscii(wchar_t ch) noexcept;
-std::wstring ToUpperAsciiCopy(std::wstring s);
+// Strict UTF-8 conversion.
+bool TryUtf8ToUtf16(std::string_view text, std::wstring& value);
 
-std::string Utf16ToUtf8(const std::wstring& text);
-bool TryUtf8ToUtf16(const std::string& text, std::wstring& value);
+// Try strict UTF-8 first, then fall back to the system ANSI code page.
+std::wstring Utf8ToUtf16WithAnsiFallback(std::string_view text);
+std::wstring Utf8ToUtf16WithAnsiFallback(const std::vector<char>& bytes);
 
 
-size_t Utf16ToUtf8ByteCount(const std::wstring& text) noexcept;
+size_t Utf16ToUtf8ByteCount(std::wstring_view text) noexcept;
 bool IsValidUtf8(const std::vector<char>& bytes) noexcept;
 uint64_t PayloadByteCountFromBytes(const std::vector<char>& bytes) noexcept;
 std::string PayloadBase64FromBytes(const std::vector<char>& bytes);

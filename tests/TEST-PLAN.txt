@@ -1,7 +1,7 @@
 SilentRunner regression coverage plan
 =====================================
 
-REGISTERED TESTS: 288
+REGISTERED TESTS: 295
 
 
 COVERED IN THIS CMAKE/CTEST SUITE
@@ -136,8 +136,8 @@ COVERED IN THIS CMAKE/CTEST SUITE
     and confirms Txt provenance from the exact *_running source
   - stderr-incl-stdout TXT End replay preserves independent child stdout/stderr
     event framing without assuming cross-pipe chronology
-  - LF-framed TXT replay preserves distinct, strictly increasing child eventOrderNo
-    identities from the persistent log through parent replay
+  - LF-framed TXT replay preserves distinct, strictly increasing child event keys
+    (phaseOrderNo, eventOrderNo) from the persistent log through parent replay
   - TXT and JSONL persistent replay preserve the originating execution ID
     in parent Headered output
   - LF-framed TXT EOF replay preserves an unterminated final child event
@@ -162,6 +162,45 @@ COVERED IN THIS CMAKE/CTEST SUITE
   - Raw success/failure result gating is checked for Timeline and Raw TXT sources
   - Raw TXT replay preserves exact bytes at UTF-8 split and >64 KiB read boundaries
   - Raw TXT replay completes before result-based retention removes its source
+
+[covered] Custom TXT header presentation
+  - --txt-header-pattern validation: missing and duplicate arguments, empty patterns
+    and tokens, unknown tokens, JSONL-only fields, separator-only patterns,
+    and mixed LF/CRLF separators
+  - case-insensitive tokens, repeated metadata fields, and repeated separators
+  - byte-exact custom header formatting in parent output and persistent TXT logs
+  - configurable metadata field selection and ordering, including parsingToken
+  - independent typed presentation of ChildStdout, ChildStderr, and SrDiagEvent
+  - unavailable metadata fields are omitted together with their internal separators
+  - internal separators after the last available metadata field are omitted,
+    while the original prefix and suffix remain independently preserved
+  - multiple unavailable trailing fields, unavailable middle fields, and
+    patterns with no available metadata fields for a particular event type
+  - leading separator suppression on the first header
+  - automatic LF/CRLF insertion before subsequent headers and preservation of
+    existing child payload line endings
+  - automatic LF/CRLF termination of SilentRunner diagnostic payloads
+  - chunk framing preserves one header across a continuous multi-event child block
+  - LF framing applies a header to each child event, including size-limited fragments
+  - empty child streams do not produce standalone headers
+  - combined output contains all three event types without duplicated child payloads
+  - byte-exact combined Headered parent output and TXT logging with empty child
+    header projections, including automatic newline insertion and event-type
+    transitions, using independent reconstruction from ordered JSONL records
+  - custom Headered TXT logs are excluded from persistent replay-source selection,
+    including explicitly specified patterns equivalent to the default pattern
+  - Timeline replay applies the custom pattern and remains subject to buffer limits
+  - compatible JSONL replay applies the custom pattern to Headered parent output
+    without changing JSONL payload representation or requiring Timeline buffering
+  - multiline custom headers with LF and CRLF separators are preserved byte-exactly
+    during JSONL replay, including leading separator suppression, automatic
+    newline insertion, and unterminated size-limited child events
+  - custom Headered stdout success/failure emission covers both Timeline and
+    JSONL replay with successful and failed child executions, including
+    byte-exact output, suppressed emission, replay-source selection, and
+    persistent logging independent of the parent emission condition
+  - compatible Raw TXT replay remains byte-exact and bypasses replay-buffer limits
+  - stdout and stderr independently select Timeline and persistent JSONL replay
 
 [covered] Persistent logging
   - all five logical destinations in TXT and JSONL
@@ -210,6 +249,8 @@ COVERED IN THIS CMAKE/CTEST SUITE
   - ComSpec fallback and explicit inherited ComSpec
   - inherited ComSpec pointing to a nonexistent executable returns 255 without fallback or child execution
   - help, case-insensitive help, and complete public CLI surface, including --abort-on-runtime-failure
+  - CLI help includes the Output Presentation category, --txt-header-pattern,
+    and the persistent replay restriction for custom Headered TXT logs
   - default stdout stream, default combined stderr stream, default ScriptOrExe
   - cwd + relative hook/log path interactions
   - hook + retention interactions
@@ -226,6 +267,33 @@ COVERED IN THIS CMAKE/CTEST SUITE
     including configured stdout and total limits, and replays successfully from the log
   - Raw Timeline replay enforces stdout, child-stderr, and shared total buffer limits (exit 125)
   - matching persistent Raw TXT logs bypass RAM replay-buffer limits
+
+
+[covered] Event ordering and payload integrity
+  - dedicated ordering category with six registered CTest tests
+  - event identity and strict lexicographic ordering of
+    (phaseOrderNo, eventOrderNo) across Prepare and Runtime
+  - phase identity and Execution ID consistency for all three event types
+  - child events belong to the Runtime phase
+  - event order numbers may contain gaps without violating ordering
+  - identical event key sequences across ParentEmit and FileSink for
+    equivalent event filters, including combined TXT and JSONL output
+  - byte-exact agreement between equivalent Headered parent and TXT log outputs
+  - independent stdout, combined stderr, child-only stderr, and SR-only
+    stderr targets preserve the relative order of their selected events
+  - Timeline, Headered TXT, and JSONL End replay preserve event identity
+    and ordering for stdout-only and combined parent output
+  - combined replay checks both child streams and Prepare/Runtime diagnostics
+    without assuming a deterministic cross-pipe chronology
+  - replay source selection, exact persistent source paths, and child payload
+    non-duplication remain covered by the consolidated replay consistency test
+  - concurrent event production with 256 events per child stream under
+    --debug and --verbose exercises timeline ordering and worker consistency
+  - 128 numbered events per child stream are compared against independently
+    constructed reference payloads to detect loss, duplication, modification,
+    and per-stream reordering
+  - Headered TXT payload sequences, structured JSONL payloads, and byte-exact
+    Raw parent output and Raw TXT logs are verified against reference data
 
 
 DEFERRED FOR NOW
@@ -264,6 +332,11 @@ DEFERRED FOR NOW
          child write order across both streams needs a synchronized fixture
          or additional instrumentation.
          
+[deferred] Deterministic reproduction of concurrent timeline dispatch interleavings
+  Reason: concurrent-producers and repeated ordering tests exercise ordering
+          under natural thread scheduling, but cannot guarantee reproduction
+          of a particular producer/worker interleaving. Deterministic coverage
+          requires controlled synchronization or an internal test harness.
 [deferred] Exact buffer dropped-byte/event accounting
   Reason: deterministic overflow/abort behavior is covered; exact dropped-byte/event
           accounting still needs a controlled high-volume generator fixture.
@@ -294,3 +367,24 @@ DEFERRED FOR NOW
   Reason: requires deterministic CloseHandle failure injection after output
           workers have stopped, while verifying exit code 255 and that
           --stderr-emit never is respected.
+
+[deferred] Direct TXT block formatter zero-output state verification
+  Reason: empty child streams are covered by black-box tests, but directly verifying
+          that a zero-output formatted event does not advance the formatter state
+          requires an internal unit-test harness.
+
+[deferred] Loss of an eligible persistent replay source during execution
+  Reason: requires synchronized fault injection after replay-source planning.
+          Verify that losing an eligible JSONL source cannot trigger replay from
+          an incompatible custom Headered TXT log or an unbuffered Timeline.
+
+[deferred] Direct verification of typed TXT header pattern configurations
+  Reason: observable presentation behavior is covered by integration tests.
+          Directly verifying schema-derived field availability, formatter bindings,
+          separator ownership, and projected configuration invariants requires
+          a dedicated C++ unit-test harness.
+[deferred] Deterministic coverage of all directional TXT event-type transitions
+  Reason: byte-exact combined output with empty header projections is covered
+          using the actual JSONL event order. Forcing all six directional
+          transitions between ChildStdout, ChildStderr, and SrDiagEvent
+          requires controlled event production or an internal test harness.

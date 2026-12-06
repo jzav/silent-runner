@@ -67,6 +67,7 @@ private:
 
     void SelectPersistentReplaySource_(
         SR::JobTarget parentTarget,
+        bool txtHeaderPatternSpecified,
         const std::vector<TargetLogPathBinding>& replayLogPaths,
 
         SR::ParentReplayParameterSet& parameters

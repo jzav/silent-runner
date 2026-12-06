@@ -4,7 +4,7 @@
 #include <exception>
 #include <new>
 
-#include "FileHelpers.h"
+#include "TextHelpers.h"
 
 namespace SRThreading {
 
@@ -20,7 +20,7 @@ ThreadExceptionInfo MakeStdExceptionThreadExceptionInfo(
     ThreadExceptionInfo info;
 
     try {
-        const std::wstring detail = FileHelpers::Utf8ToWide(ex.what());
+        const std::wstring detail = TextHelpers::Utf8ToUtf16WithAnsiFallback(ex.what());
         if (!detail.empty()) {
             info.text = L"std::exception: " + detail;
         } else {

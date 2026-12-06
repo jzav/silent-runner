@@ -80,14 +80,13 @@ file(STRINGS
 )
 
 set(matched_count 0)
-set(previous_event_order "")
 
 foreach(record IN LISTS records)
     if("${record}" STREQUAL "")
         continue()
     endif()
 
-    string(JSON payload_type GET "${record}" payloadType)
+    string(JSON payload_type GET "${record}" type)
     string(JSON record_execution_id GET "${record}" executionId)
     string(JSON execution_id_type TYPE "${record}" executionId)
     if(NOT execution_id_type STREQUAL "STRING"
@@ -106,17 +105,12 @@ foreach(record IN LISTS records)
     string(JSON timestamp_utc GET "${record}" tsUtc)
     string(JSON phase GET "${record}" phase)
     string(JSON phase_order_no GET "${record}" phaseOrderNo)
-    string(JSON event_order_no GET "${record}" eventOrderNo)
 
     string(JSON timestamp_type TYPE "${record}" tsUtc)
     string(JSON phase_type TYPE "${record}" phase)
-    string(JSON phase_order_type TYPE "${record}" phaseOrderNo)
-    string(JSON event_order_type TYPE "${record}" eventOrderNo)
 
     if(NOT timestamp_type STREQUAL "STRING"
-        OR NOT phase_type STREQUAL "STRING"
-        OR NOT phase_order_type STREQUAL "NUMBER"
-        OR NOT event_order_type STREQUAL "NUMBER")
+        OR NOT phase_type STREQUAL "STRING")
         message(FATAL_ERROR
             "Unexpected JSONL event identity field types.\n"
             "Record: ${record}"
@@ -146,17 +140,6 @@ foreach(record IN LISTS records)
         )
     endif()
 
-    if(NOT "${previous_event_order}" STREQUAL ""
-        AND "${previous_event_order}" GREATER_EQUAL "${event_order_no}")
-        message(FATAL_ERROR
-            "ChildStdout eventOrderNo values are not strictly increasing.\n"
-            "Previous: ${previous_event_order}\n"
-            "Current:  ${event_order_no}\n"
-            "Record: ${record}"
-        )
-    endif()
-
-    set(previous_event_order "${event_order_no}")
     math(EXPR matched_count "${matched_count} + 1")
 endforeach()
 
@@ -165,6 +148,16 @@ if(NOT matched_count EQUAL 3)
         "Expected exactly three ChildStdout JSONL identity records, got ${matched_count}."
     )
 endif()
+
+sr_extract_jsonl_event_keys(
+    "${expected_log}"
+    "ChildStdout"
+    event_keys
+)
+sr_assert_event_keys_strictly_increasing(
+    "${event_keys}"
+    "ChildStdout JSONL identity records"
+)
 
 # SR diagnostics must carry the same execution ID in both lifecycle phases.
 file(STRINGS "${expected_sr_jsonl}" sr_records ENCODING UTF-8)

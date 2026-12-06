@@ -17,7 +17,7 @@
 
 #include "CoreHelpers.h"
 #include "ErrorHelpers.h"
-#include "FileHelpers.h"
+#include "TextHelpers.h"
 #include "HandleHelpers.h"
 #include "ProcessHelpers.h"
 
@@ -172,7 +172,7 @@ void ExecuteChildProcess(
     const HandleHelpers::StdHandleWriteProbeResult& stdoutStdHandleProbe,
     const HandleHelpers::StdHandleWriteProbeResult& stderrStdHandleProbe,
     const std::wstring& specialCharactersDebugMessage,
-    const std::vector<std::wstring>& unboundedReplayBufferDebugMessages,
+    const std::vector<std::wstring>& replayBufferDebugMessages,
     SRLifecycleDiagnostics& lifecycleDiag,
     std::shared_ptr<ExecutionTimeline> executionTimeline,
     const SRParentEmitPolicy& parentEmitPolicy,
@@ -340,7 +340,7 @@ void ExecuteChildProcess(
     if (!workerCommonPolicy.ParsingToken().empty()) {
         diag.DebugLine(
             L"PARSINGTOKEN=" +
-            FileHelpers::Utf8ToWide(workerCommonPolicy.ParsingToken())
+            TextHelpers::Utf8ToUtf16WithAnsiFallback(workerCommonPolicy.ParsingToken())
         );
     }
     diag.InfoLine(L"EXECUTION_MODE=" + std::wstring(SR::ExecutionModeToString(config.executionMode)));
@@ -352,9 +352,15 @@ void ExecuteChildProcess(
     );
     diag.DebugLine(
         L"JSONL_PAYLOAD_REPRESENTATION=" +
-        FileHelpers::Utf8ToWide(
+        TextHelpers::Utf8ToUtf16WithAnsiFallback(
             SR::JsonlPayloadRepresentationToToken(config.jsonlPayloadRepresentation)
         )
+    );
+    diag.DebugLine(
+        L"TXT_HEADER_PATTERN=" +
+        (config.txtHeaderPattern.empty()
+            ? std::wstring(L"(default)")
+            : config.txtHeaderPattern)
     );
     diag.DebugLine(
         std::wstring(L"DEBUG=") + (config.debug ? L"TRUE" : L"FALSE") +
@@ -373,7 +379,7 @@ void ExecuteChildProcess(
         diag.DebugLine(specialCharactersDebugMessage);
     }
 
-    for (const std::wstring& msg : unboundedReplayBufferDebugMessages) {
+    for (const std::wstring& msg : replayBufferDebugMessages) {
         diag.DebugLine(msg);
     }
 
@@ -436,15 +442,15 @@ void ExecuteChildProcess(
     }
 
 
-    diag.DebugLine(L"fullCmdLine=" + fullCmdLineForCreateProcess);
+    diag.DebugLine(L"FULL_CMD_LINE=" + fullCmdLineForCreateProcess);
 
-    diag.InfoLine(L"timeoutMs=" + std::to_wstring(timeLimiter.TimeoutMs()));
+    diag.InfoLine(L"TIMEOUT_MS=" + std::to_wstring(timeLimiter.TimeoutMs()));
     diag.InfoLine(
         L"STDOUT_MAX_BUFFER_BYTES=" + std::to_wstring(config.stdoutMaxBufferBytes) +
         L" STDERR_MAX_BUFFER_BYTES=" + std::to_wstring(config.stderrMaxBufferBytes) +
         L" STD_TOTAL_MAX_BUFFER_BYTES=" + std::to_wstring(config.stdTotalMaxBufferBytes)
     );
-    DebugProcessChain_(diag, L"Self", GetCurrentProcessId());
+    DebugProcessChain_(diag, L"SELF", GetCurrentProcessId());
 
     // Child output pipes use overlapped reads and synchronous child writes.
     UniqueHandle stdoutReadPipe, stdoutWritePipe;
@@ -456,16 +462,16 @@ void ExecuteChildProcess(
         if (jobInitFailure.reason == SRWindowsJobObjectController::InitFailureReason::CreateJobObject) {
             ReportRuntimeFatal(L"CreateJobObjectW failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
         } else if (jobInitFailure.reason == SRWindowsJobObjectController::InitFailureReason::SetKillOnJobClose) {
-            ReportRuntimeFatal(L"[JOB] SetInformationJobObject(KILL_ON_JOB_CLOSE) failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
+            ReportRuntimeFatal(L"JOB: SetInformationJobObject(KILL_ON_JOB_CLOSE) failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
         } else if (jobInitFailure.reason == SRWindowsJobObjectController::InitFailureReason::CreateIocp) {
-            ReportRuntimeFatal(L"[JOB] CreateIoCompletionPort failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
+            ReportRuntimeFatal(L"JOB: CreateIoCompletionPort failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
         } else if (jobInitFailure.reason == SRWindowsJobObjectController::InitFailureReason::AssociateIocp) {
-            ReportRuntimeFatal(L"[JOB] Job Object IOCP association failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
+            ReportRuntimeFatal(L"JOB: Job Object IOCP association failed; " + ErrorHelpers::FormatGle(jobInitFailure.gle));
         } else if (jobInitFailure.reason == SRWindowsJobObjectController::InitFailureReason::StartMonitorThread) {
-            ReportRuntimeFatal(L"[JOB] Process-tree monitoring thread failed to start");
+            ReportRuntimeFatal(L"JOB: Process-tree monitoring thread failed to start");
 
         } else {
-            ReportRuntimeFatal(L"[JOB] Job Object controller already initialized");
+            ReportRuntimeFatal(L"JOB: Job Object controller already initialized");
         }
         return FinalizeChildProcess(255);
     }
@@ -549,7 +555,7 @@ void ExecuteChildProcess(
             diag.DebugLine(L"WARNING: could not create inheritable stdin handle (falling back to no stdin)");
         }
     } else {
-        diag.VerboseLine(L"stdin handle prepared (inheritable dup)");
+        diag.VerboseLine(L"Stdin handle prepared (inheritable dup)");
     }
 
     PROCESS_INFORMATION pi{};
@@ -639,7 +645,7 @@ void ExecuteChildProcess(
         }
 
         diag.DebugLine(L"CreateProcessW OK; CHILD_PID=" + std::to_wstring(pi.dwProcessId));
-        DebugProcessChain_(diag, L"Child", pi.dwProcessId);
+        DebugProcessChain_(diag, L"CHILD", pi.dwProcessId);
     }
 
     childProc.reset(pi.hProcess);
@@ -648,7 +654,7 @@ void ExecuteChildProcess(
     DWORD assignGle = 0;
     if (!jobController.AssignProcess(childProc.get(), assignGle)) {
         DWORD gle = assignGle;
-        diag.ErrorLine(L"[JOB] AssignProcessToJobObject failed; " + ErrorHelpers::FormatGle(gle));
+        diag.ErrorLine(L"JOB: AssignProcessToJobObject failed; " + ErrorHelpers::FormatGle(gle));
         if (childProc.valid() && !TerminateProcess(childProc.get(), 1)) {
             const DWORD terminateGle = GetLastError();
             diag.ErrorLine(L"TerminateUnassignedProcess: TerminateProcess failed; " + ErrorHelpers::FormatGle(terminateGle));
@@ -656,7 +662,7 @@ void ExecuteChildProcess(
         return FinalizeChildProcess(255);
     }
 
-    diag.VerboseLine(L"[JOB] AssignProcessToJobObject OK");
+    diag.VerboseLine(L"JOB: AssignProcessToJobObject OK");
 
     // Parent no longer needs these.
     stdoutWritePipe.reset();
@@ -727,17 +733,17 @@ void ExecuteChildProcess(
             DWORD rr = ResumeThread(childThread.get());
             if (rr == (DWORD)-1) {
                 DWORD gle = GetLastError();
-                ReportRuntimeFatal(L"[JOB] ResumeThread failed; " + ErrorHelpers::FormatGle(gle));
+                ReportRuntimeFatal(L"JOB: ResumeThread failed; " + ErrorHelpers::FormatGle(gle));
                 result.stopReason = SRRuntimeStopReason::StopReason::ResumeThreadFailed;
                 AbortProcessTreeAndReaders(result.stopReason);
                 return FinalizeChildProcess(255);
             }
             diag.DebugLine(
-                L"[TIMELINE] Event numbers shown in an output may not form a continuous sequence; "
+                L"TIMELINE: Event numbers shown in an output may not form a continuous sequence; "
                 L"this does not necessarily indicate lost events. "
                 L"See https://github.com/jzav/silent-runner/blob/main/docs/architecture.md#timeline-and-event-filtering"
             );
-            diag.DebugLine(L"[JOB] ResumeThread OK; Child process started.");
+            diag.DebugLine(L"JOB: ResumeThread OK; Child process started.");
             result.childStarted = true;
         }
 
@@ -774,7 +780,7 @@ void ExecuteChildProcess(
                 if (timeoutJobQueryGle != ERROR_SUCCESS) {
                     try {
                         diag.ErrorLine(
-                            L"[JOB] Timeout Job zero verification failed; " +
+                            L"JOB: Timeout Job zero verification failed; " +
                             ErrorHelpers::FormatGle(timeoutJobQueryGle)
                         );
                     } catch (...) {
@@ -838,7 +844,7 @@ void ExecuteChildProcess(
     } catch (const std::exception& ex) {
         result.stopReason = SRRuntimeStopReason::StopReason::UnhandledException;
         AbortProcessTreeAndReaders(result.stopReason);
-        const std::wstring detail = FileHelpers::Utf8ToWide(ex.what());
+        const std::wstring detail = TextHelpers::Utf8ToUtf16WithAnsiFallback(ex.what());
         if (!detail.empty()) {
             ReportRuntimeFatal(
                 L"Unhandled std::exception in ExecuteChildProcess; " + detail

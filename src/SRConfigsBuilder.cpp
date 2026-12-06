@@ -1,6 +1,8 @@
 #include "SRConfigsBuilder.h"
 #include <cwctype>
 #include <vector>
+#include <algorithm>
+#include <string_view>
 
 
 
@@ -12,18 +14,15 @@ namespace {
 
 namespace ParsingHelpers {
 
+std::wstring GetTokenArgumentKey(const std::wstring& token) {
+    return token.substr(0, token.find(L'='));
+}
+
 bool IsTokenArgumentKey(
     const std::wstring& token,
     const ConfigArguments& configArguments
 ) {
-    std::wstring key = token;
-
-    if (TextHelpers::StartsWith(token, L"--")) {
-        const std::size_t equalsPosition = token.find(L'=');
-        if (equalsPosition != std::wstring::npos) {
-            key = token.substr(0, equalsPosition);
-        }
-    }
+    const std::wstring key = GetTokenArgumentKey(token);
 
     for (const auto& configArgument : configArguments) {
         if (TextHelpers::EqualsOrdinalIgnoreCase(
@@ -442,29 +441,25 @@ bool ValidateChildEventNewlineMaxBytes(
 
 namespace Validation {
 
-bool StderrEmitMutualExclusivity(
+template <typename TargetEntries>
+bool ParentEmitMutualExclusivity(
     const ConfigArguments& configArguments,
+    const TargetEntries& targets,
     std::wstring& err
 ) {
-    const ConfigArgument stdoutArguments[] = {
-        ConfigArgument::StdoutEmit,
-        ConfigArgument::StdoutEmitRaw
-    };
-
-    const ConfigArgument stderrArguments[] = {
-        ConfigArgument::StderrEmit,
-        ConfigArgument::StderrEmitChild,
-        ConfigArgument::StderrEmitChildRaw,
-        ConfigArgument::StderrEmitSr,
-        ConfigArgument::StderrEmitInclStdout
-    };
-
     auto validateExclusive = [&](
-        const auto& arguments
+        SR::JobTargetStream stream
     ) -> bool {
         ConfigArgument firstSpecified = ConfigArgument::Count;
 
-        for (const ConfigArgument argument : arguments) {
+        for (const auto& targetConfigEntry : targets) {
+            if (targetConfigEntry.source->stream != stream) {
+                continue;
+            }
+
+            const ConfigArgument argument =
+                targetConfigEntry.configArgument;
+
             if (!configArguments.IsSpecified(argument)) {
                 continue;
             }
@@ -484,8 +479,8 @@ bool StderrEmitMutualExclusivity(
         return true;
     };
 
-    return validateExclusive(stdoutArguments) &&
-           validateExclusive(stderrArguments);
+    return validateExclusive(SR::JobTargetStream::Stdout) &&
+           validateExclusive(SR::JobTargetStream::Stderr);
 }
 
 bool PathArgument(
@@ -545,82 +540,35 @@ bool IdBase(
 }
 
 
-bool StdoutEmit(
+template <typename TargetEntries>
+bool ParentEmit(
     const ConfigArguments& configArguments,
+    const TargetEntries& targets,
     std::wstring& err
 ) {
-    return ValidationHelpers::ValidateStdoutEmitArgument(
-        configArguments,
-        ConfigArgument::StdoutEmit,
-        err
-    );
-}
+    for (const auto& targetConfigEntry : targets) {
+        const ConfigArgument argument =
+            targetConfigEntry.configArgument;
 
+        const bool valid =
+            targetConfigEntry.source->stream == SR::JobTargetStream::Stdout
+                ? ValidationHelpers::ValidateStdoutEmitArgument(
+                    configArguments,
+                    argument,
+                    err
+                )
+                : ValidationHelpers::ValidateStderrEmitArgument(
+                    configArguments,
+                    argument,
+                    err
+                );
 
-bool StdoutEmitRaw(
-    const ConfigArguments& configArguments,
-    std::wstring& err
-) {
-    return ValidationHelpers::ValidateStdoutEmitArgument(
-        configArguments,
-        ConfigArgument::StdoutEmitRaw,
-        err
-    );
-}
+        if (!valid) {
+            return false;
+        }
+    }
 
-bool StderrEmit(
-    const ConfigArguments& configArguments,
-    std::wstring& err
-) {
-    return ValidationHelpers::ValidateStderrEmitArgument(
-        configArguments,
-        ConfigArgument::StderrEmit,
-        err
-    );
-}
-
-bool StderrEmitChild(
-    const ConfigArguments& configArguments,
-    std::wstring& err
-) {
-    return ValidationHelpers::ValidateStderrEmitArgument(
-        configArguments,
-        ConfigArgument::StderrEmitChild,
-        err
-    );
-}
-
-bool StderrEmitChildRaw(
-    const ConfigArguments& configArguments,
-    std::wstring& err
-) {
-    return ValidationHelpers::ValidateStderrEmitArgument(
-        configArguments,
-        ConfigArgument::StderrEmitChildRaw,
-        err
-    );
-}
-
-bool StderrEmitSr(
-    const ConfigArguments& configArguments,
-    std::wstring& err
-) {
-    return ValidationHelpers::ValidateStderrEmitArgument(
-        configArguments,
-        ConfigArgument::StderrEmitSr,
-        err
-    );
-}
-
-bool StderrEmitInclStdout(
-    const ConfigArguments& configArguments,
-    std::wstring& err
-) {
-    return ValidationHelpers::ValidateStderrEmitArgument(
-        configArguments,
-        ConfigArgument::StderrEmitInclStdout,
-        err
-    );
+    return true;
 }
 
 bool StdoutEventNewlineMaxBytes(
@@ -646,8 +594,6 @@ bool StderrChildEventNewlineMaxBytes(
         err
     );
 }
-
-
 
 } // namespace Validation
 
@@ -738,17 +684,12 @@ void SRConfigsBuilder::ParseArguments(
     derivedValues_.childArgsStartIndex = argc;
 
     for (int i = 1; i < argc; ++i) {
-        std::wstring token = argv[i];
-        std::wstring key = token;
-        std::wstring inlineValue;
-
-        if (TextHelpers::StartsWith(token, L"--")) {
-            const std::size_t equalsPosition = token.find(L'=');
-            if (equalsPosition != std::wstring::npos) {
-                key = token.substr(0, equalsPosition);
-                inlineValue = token.substr(equalsPosition + 1);
-            }
-        }
+        const std::wstring token = argv[i];
+        const std::wstring key = ParsingHelpers::GetTokenArgumentKey(token);
+        const bool hasInlineValue = key.size() != token.size();
+        const std::wstring inlineValue = hasInlineValue
+            ? token.substr(key.size() + 1)
+            : std::wstring{};
 
         bool matched = false;
 
@@ -772,8 +713,20 @@ void SRConfigsBuilder::ParseArguments(
 
             matched = true;
 
+            // Only Value arguments accept inline values.
+            // Malformed arguments must not activate help or Command-string mode.
+            if (configArgument.parsingMode !=
+                ConfigArgumentParsingMode::Value && hasInlineValue) {
+                ParsingHelpers::AppendParsingError(
+                    configArgument.parsingError,
+                    L"Unexpected value for " +
+                    std::wstring(configArgument.spelling)
+                );
+                break;
+            }
+
             if (configArgument.optionValueSpecified) {
-            ParsingHelpers::AppendParsingError(
+                ParsingHelpers::AppendParsingError(
                     configArgument.parsingError,
                     L"Duplicate " +
                     std::wstring(configArgument.spelling)
@@ -782,8 +735,16 @@ void SRConfigsBuilder::ParseArguments(
 
             if (configArgument.parsingMode ==
                 ConfigArgumentParsingMode::Value) {
-                if (!inlineValue.empty()) {
-                    configArgument.optionValue = inlineValue;
+                if (hasInlineValue) {
+                    if (inlineValue.empty()) {
+                        ParsingHelpers::AppendParsingError(
+                            configArgument.parsingError,
+                            L"Missing value for " +
+                            std::wstring(configArgument.spelling)
+                        );
+                    } else {
+                        configArgument.optionValue = inlineValue;
+                    }
                 } else if (i + 1 >= argc) {
                     ParsingHelpers::AppendParsingError(
                         configArgument.parsingError,
@@ -866,8 +827,9 @@ bool SRConfigsBuilder::ValidateParsedArguments() {
         }
     }
 
-    if (!Validation::StderrEmitMutualExclusivity(
+    if (!Validation::ParentEmitMutualExclusivity(
             configArguments_,
+            parentEmitWorkerTargetConfigs_.targets,
             this->err
         )) {
         return false;
@@ -881,51 +843,14 @@ bool SRConfigsBuilder::ValidateParsedArguments() {
         return false;
     }
 
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StdoutDir, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StdoutDirRaw, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StdoutDirJsonl, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDir, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirJsonl, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirChild, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirChildRaw, this->err)) {
-        return false;
-    }
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirChildJsonl, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirSr, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirSrJsonl, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirInclStdout, this->err)) {
-        return false;
-    }
-
-    if (!Validation::PathArgument(configArguments_, ConfigArgument::StderrDirInclStdoutJsonl, this->err)) {
-        return false;
+    for (const auto& targetConfigEntry : fileSinkWorkerTargetConfigs_.targets) {
+        if (!Validation::PathArgument(
+                configArguments_,
+                targetConfigEntry.configArgument,
+                this->err
+            )) {
+            return false;
+        }
     }
 
     if (!Validation::PathArgument(configArguments_, ConfigArgument::RunOnSuccess, this->err)) {
@@ -960,9 +885,22 @@ bool SRConfigsBuilder::ResolveArguments() {
     }
 
 
-    if (!configArguments_.IsSpecified(ConfigArgument::StdoutEmit) &&
-        !configArguments_.IsSpecified(ConfigArgument::StdoutEmitRaw)) {
+    bool stdoutEmitSpecified = false;
+    bool stderrEmitSpecified = false;
 
+    for (const auto& targetConfigEntry : parentEmitWorkerTargetConfigs_.targets) {
+        if (!configArguments_.IsSpecified(targetConfigEntry.configArgument)) {
+            continue;
+        }
+
+        if (targetConfigEntry.source->stream == SR::JobTargetStream::Stdout) {
+            stdoutEmitSpecified = true;
+        } else {
+            stderrEmitSpecified = true;
+        }
+    }
+
+    if (!stdoutEmitSpecified) {
         configArguments_.SetValue(
             ConfigArgument::StdoutEmit,
             SR::EmitMode::Stream
@@ -987,11 +925,7 @@ bool SRConfigsBuilder::ResolveArguments() {
         );
     }
 
-    if (!configArguments_.IsSpecified(ConfigArgument::StderrEmit) &&
-        !configArguments_.IsSpecified(ConfigArgument::StderrEmitChild) &&
-        !configArguments_.IsSpecified(ConfigArgument::StderrEmitChildRaw) &&
-        !configArguments_.IsSpecified(ConfigArgument::StderrEmitSr) &&
-        !configArguments_.IsSpecified(ConfigArgument::StderrEmitInclStdout)) {
+    if (!stderrEmitSpecified) {
         configArguments_.SetValue(
             ConfigArgument::StderrEmit,
             SR::EmitMode::Stream
@@ -1006,6 +940,8 @@ bool SRConfigsBuilder::ResolveArguments() {
 
 
 void SRConfigsBuilder::DeriveValues() {
+    derivedValues_.txtHeaderPatternSpecified =
+        configArguments_.IsSpecified(ConfigArgument::TxtHeaderPattern);
     SR::TargetLogConfigs targetLogConfigs;
     bool fileSinkNeedsParsingToken = false;
 
@@ -1101,31 +1037,11 @@ void SRConfigsBuilder::DeriveValues() {
 }
 
 bool SRConfigsBuilder::ValidateResolvedArguments() {
-    if (!Validation::StdoutEmit(configArguments_, this->err)) {
-        return false;
-    }
-
-    if (!Validation::StdoutEmitRaw(configArguments_, this->err)) {
-        return false;
-    }
-
-
-    if (!Validation::StderrEmit(configArguments_, this->err)) {
-        return false;
-    }
-
-    if (!Validation::StderrEmitChild(configArguments_, this->err)) {
-        return false;
-    }
-
-    if (!Validation::StderrEmitChildRaw(configArguments_, this->err)) {
-        return false;
-    }
-    if (!Validation::StderrEmitSr(configArguments_, this->err)) {
-        return false;
-    }
-
-    if (!Validation::StderrEmitInclStdout(configArguments_, this->err)) {
+    if (!Validation::ParentEmit(
+            configArguments_,
+            parentEmitWorkerTargetConfigs_.targets,
+            this->err
+        )) {
         return false;
     }
 

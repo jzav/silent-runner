@@ -1,6 +1,7 @@
 #include "SRTargetLogFiles.h"
 #include "FileHelpers.h"
 #include "TextHelpers.h"
+#include "SRParentEmitPolicyTypes.h"
 #include <utility>
 
 void SRTargetLogFiles::Init(
@@ -244,18 +245,61 @@ bool SRTargetLogFiles::PrepareRunningLogs(
     return true;
 }
 std::array<bool, SR::kJobTargetCount>
-SRTargetLogFiles::BuildReplaySourceAvailability() const noexcept {
+SRTargetLogFiles::BuildReplaySourceAvailability(
+    bool txtHeaderPatternSpecified
+) const noexcept {
     std::array<bool, SR::kJobTargetCount> configuredByTarget{};
     for (const auto& targetLogFiles : targets_) {
         configuredByTarget[
             static_cast<std::size_t>(targetLogFiles.target)
-        ] = targetLogFiles.config.directoryRequested;
+        ] = targetLogFiles.config.directoryRequested &&
+            SR::IsPersistentReplaySourceEligible(
+                targetLogFiles.target,
+                txtHeaderPatternSpecified
+            );
     }
     return configuredByTarget;
 }
 
 
 
+
+bool SRTargetLogFiles::HasReplaySourceExcludedByTxtHeaderPattern(
+    SR::JobTarget parentTarget,
+    const SR::ParentReplaySourceLayout& replaySourceLayout,
+    bool txtHeaderPatternSpecified
+) const noexcept {
+    if (!txtHeaderPatternSpecified) {
+        return false;
+    }
+
+    for (const auto& source : replaySourceLayout.entries) {
+        if (source.parentTarget != parentTarget) {
+            continue;
+        }
+
+        const std::size_t configIndex =
+            targetLayout_.ConfigIndexOf(source.sourceTarget);
+
+        if (configIndex == SR::kInvalidJobTargetWorkerConfigIndex) {
+            continue;
+        }
+
+        if (targets_[configIndex].config.directoryRequested &&
+            SR::IsPersistentReplaySourceEligible(
+                source.sourceTarget,
+                false
+            ) &&
+            !SR::IsPersistentReplaySourceEligible(
+                source.sourceTarget,
+                txtHeaderPatternSpecified
+            )) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 TargetLogFiles& SRTargetLogFiles::Target(
     SR::JobTarget target

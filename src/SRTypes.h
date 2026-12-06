@@ -29,6 +29,21 @@ namespace SR {
 #define SR_WSV(lit) std::wstring_view(lit)
 
 // =====================================================================================
+// TXT header separators
+// =====================================================================================
+
+struct TxtHeaderSeparatorLayoutEntry {
+    std::string_view token;
+    std::string_view bytes;
+};
+
+inline constexpr TxtHeaderSeparatorLayoutEntry kTxtHeaderSeparatorLayout[] = {
+    { "s",    " "    },
+    { "lf",   "\n"   },
+    { "crlf", "\r\n" }
+};
+
+// =====================================================================================
 // EmitMode (single source of truth)
 // =====================================================================================
 
@@ -697,6 +712,10 @@ struct AtomicBufferUsageCache {
 // Shared component configuration types
 // =====================================================================================
 
+struct SRTxtBlockHeaderPatternConfigsBuilderConfig {
+    std::wstring txtHeaderPattern{};
+    bool txtHeaderPatternSpecified = false;
+};
 struct SRFileSinkWorkerConfig {
     JsonlPayloadRepresentation jsonlPayloadRepresentation{};
 };
@@ -739,16 +758,6 @@ struct PrepareRuntimeConfig {
     std::wstring probeDir{};
     std::wstring cwd{};
     bool utf8{};
-    std::wstring stdoutDir{};
-    std::wstring stdoutDirJsonl{};
-    std::wstring stderrDir{};
-    std::wstring stderrDirJsonl{};
-    std::wstring stderrDirChild{};
-    std::wstring stderrDirChildJsonl{};
-    std::wstring stderrDirSr{};
-    std::wstring stderrDirSrJsonl{};
-    std::wstring stderrDirInclStdout{};
-    std::wstring stderrDirInclStdoutJsonl{};
 
     uint64_t stdoutMaxBufferBytes{};
     uint64_t stderrMaxBufferBytes{};
@@ -767,6 +776,7 @@ struct ExecuteChildProcessConfig {
     bool verbose{};
     bool utf8{};
     JsonlPayloadRepresentation jsonlPayloadRepresentation{};
+    std::wstring txtHeaderPattern{};
     std::wstring runOnSuccessPath{};
     std::wstring runOnFailurePath{};
     std::wstring cwd{};

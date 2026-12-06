@@ -24,7 +24,7 @@ sr_assert_exit(r 0)
 
 sr_assert_stderr_contains(
     r
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_stderr_contains(
     r

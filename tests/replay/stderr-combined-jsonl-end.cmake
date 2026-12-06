@@ -33,7 +33,7 @@ sr_assert_exit(r 0)
 
 sr_assert_stderr_contains(
     r
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_stderr_contains(
     r
@@ -44,7 +44,7 @@ sr_assert_stdout_empty(r)
 
 sr_assert_stderr_txt_header(r "SRDIAGEVENT")
 sr_assert_stderr_txt_header(r "CHILDSTDERR")
-sr_assert_stderr_contains(r "fullCmdLine=")
+sr_assert_stderr_contains(r "FULL_CMD_LINE=")
 sr_assert_stderr_occurrence_count(
     r
     "${SR_TEST_CHILD_STDERR_MARKER}"

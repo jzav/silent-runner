@@ -12,7 +12,7 @@ sr_assert_exit(r "${SR_TEST_EXIT_BUFFER_LIMIT}")
 
 sr_assert_stdout_occurrence_count(
     r
-    "[payloadType=CHILDSTDOUT]"
+    "[type=CHILDSTDOUT]"
     1
 )
 sr_assert_stdout_occurrence_count(

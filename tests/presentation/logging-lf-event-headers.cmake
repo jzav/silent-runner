@@ -51,7 +51,7 @@ sr_assert_file_not_empty("${expected_log}")
 sr_assert_file_txt_header("${expected_log}" "CHILDSTDOUT")
 sr_assert_file_occurrence_count(
     "${expected_log}"
-    "[payloadType=CHILDSTDOUT]"
+    "[type=CHILDSTDOUT]"
     2
 )
 sr_assert_file_occurrence_count(
@@ -63,7 +63,7 @@ sr_assert_file_occurrence_count(
 file(STRINGS "${expected_log}" txt_lines ENCODING UTF-8)
 set(checked_headers 0)
 foreach(txt_line IN LISTS txt_lines)
-    string(FIND "${txt_line}" "[payloadType=CHILDSTDOUT]" payload_pos)
+    string(FIND "${txt_line}" "[type=CHILDSTDOUT]" payload_pos)
     if(payload_pos EQUAL -1)
         continue()
     endif()

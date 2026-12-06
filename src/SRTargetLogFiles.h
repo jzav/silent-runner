@@ -10,6 +10,10 @@
 #include "SRJobTypes.h"
 #include "SRTypes.h"
 
+namespace SR {
+struct ParentReplaySourceLayout;
+}
+
 struct TargetLogFile {
     std::wstring path;
     bool created = false;
@@ -102,7 +106,14 @@ public:
         LogCreationFailure* failure = nullptr
     );
     std::array<bool, SR::kJobTargetCount>
-    BuildReplaySourceAvailability() const noexcept;
+    BuildReplaySourceAvailability(
+        bool txtHeaderPatternSpecified
+    ) const noexcept;
+    bool HasReplaySourceExcludedByTxtHeaderPattern(
+        SR::JobTarget parentTarget,
+        const SR::ParentReplaySourceLayout& replaySourceLayout,
+        bool txtHeaderPatternSpecified
+    ) const noexcept;
 
     TargetLogFiles& Target(
         SR::JobTarget target

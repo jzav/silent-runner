@@ -1,11 +1,11 @@
 # SilentRunner.exe
 
 SilentRunner is a lightweight Windows command runner that executes
-console applications without creating a console window **(no flashing)**
+scripts and applications without creating a console window **(no flashing)**
 while capturing **exit code, stdout, stderr, and execution
 diagnostics**.
 
-SilentRunner is designed for unattended and automated execution
+SilentRunner is designed primarily for unattended and automated execution
 scenarios such as scripting, CI/CD pipelines, and scheduled tasks.
 Its unified chronological timeline can combine captured child output,
 process lifecycle events, and execution diagnostics, making it easier
@@ -19,7 +19,7 @@ and complex multi-process workflows.
 
 Key capabilities include:
 
--   Silent windowless execution via `cmd.exe /d /s /c`.
+-   Execution via `cmd.exe /d /s /c` without creating a console window.
 -   Child process tree management, tracking, and controlled
     termination.
 -   Independent routing of child stdout, child stderr, and SilentRunner diagnostics
@@ -30,6 +30,8 @@ Key capabilities include:
 -   Persistent TXT and JSONL logging with configurable retention policies
     (`always` | `success` | `failure`) and the execution result recorded
     in log filenames.
+-   Configurable TXT headers with selectable metadata fields, ordering,
+    and separators.
 -   Configurable execution IDs for log naming and workflow integration.
 -   Post-execution hooks (`on success` | `on failure`) with execution metadata exposed through
     environment variables.
@@ -208,6 +210,9 @@ combined diagnostic log, making it easier to identify the cause of a problem.
 
 ### Example 2: VLC - Long-Running Diagnostics
 
+SilentRunner can also be used with graphical applications that produce
+diagnostic output, without interfering with their normal user interface.
+
 VLC, like many other applications, can run continuously for a long time,
 producing diagnostic messages without individual timestamps.
 SilentRunner captures these messages, adds UTC timestamps, and writes
@@ -231,7 +236,7 @@ properties:
 **Target:**
 
 ```text
-"D:\Tools\SilentRunner.exe" --debug --stderr-child-event-framing lf --stderr-dir-incl-stdout "D:\Logs" "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
+"D:\Tools\SilentRunner.exe" --debug --stderr-child-event-framing lf --txt-header-pattern tsutc+s --stderr-dir-incl-stdout "D:\Logs" "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
 ```
 
 **Start in:**
@@ -264,7 +269,7 @@ Create a new task in Task Scheduler (`taskschd.msc`) with these settings:
 **Add arguments:**
 
 ~~~text
---debug --stderr-child-event-framing lf --stderr-dir-incl-stdout "D:\Logs" "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
+--debug --stderr-child-event-framing lf --txt-header-pattern tsutc+s --stderr-dir-incl-stdout "D:\Logs" "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
 ~~~
 
 Use `Run only when user is logged on` because VLC is a graphical application
@@ -277,19 +282,24 @@ diagnostics. SilentRunner's `--stderr-child-event-framing lf` divides
 VLC's stderr into individual line-based events, each receiving its
 own timestamped header.
 
+The `--txt-header-pattern` option allows customizing the metadata
+included in each header and its presentation. In this example,
+`tsutc+s` places a UTC timestamp followed by a space on the same
+line as the payload. See [TXT Header Pattern](docs/parameters.md#txt-header-pattern).
+
+For more logging styles, from compact chronological logs to detailed
+multi-line diagnostic records, see
+[Tutorial — Customizing TXT headers](docs/tutorial.md#9-customizing-txt-headers).
+
 For a step-by-step comparison of `chunk` and `lf` framing, see
 [Tutorial — Controlling child event framing](docs/tutorial.md#8-controlling-child-event-framing).
 
-An illustrative excerpt from the Headered TXT log (some header fields
-and message details omitted):
+An illustrative excerpt from the Headered TXT log:
 
 ~~~text
-[payloadType=CHILDSTDERR] [tsUtc=2026-11-17T12:31:12.550Z] [executionId=2026-11-17_12-31-12Z_pid14636][phase=RUNTIME][phaseOrderNo=2][eventOrderNo=35] ...
-[0000020767ec38f0] main libvlc debug: VLC media player - 3.0.24 Vetinari
-[payloadType=CHILDSTDERR] [tsUtc=2026-11-17T12:31:12.550Z] [executionId=2026-11-17_12-31-12Z_pid14636][phase=RUNTIME][phaseOrderNo=2][eventOrderNo=36] ...
-[0000020767ec38f0] main libvlc debug: Copyright © 1996-2026 the VideoLAN team
-[payloadType=CHILDSTDERR] [tsUtc=2026-11-17T12:31:12.550Z] [executionId=2026-11-17_12-31-12Z_pid14636][phase=RUNTIME][phaseOrderNo=2][eventOrderNo=37] ...
-[0000020767ec38f0] main libvlc debug: revision 3.0.24-rc1-0-g6de05adcba
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: VLC media player - 3.0.24 Vetinari
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: Copyright © 1996-2026 the VideoLAN team
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: revision 3.0.24-rc1-0-g6de05adcba
 ~~~
 
 The `--stderr-dir-incl-stdout` target records VLC stderr and stdout

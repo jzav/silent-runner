@@ -9,66 +9,148 @@
 #include "SRParentEmitPolicy.h"
 #include "SRFileSinkWorker.h"
 
-static void AppendUnboundedBufferedReplayDebugMessages(
+static void AppendReplayBufferDebugMessage(
+    SR::JobTarget parentTarget,
+    bool needsReplayBuffer,
+    bool hasBufferLimit,
+    bool txtHeaderPatternSpecified,
+    const SRTargetLogFiles& targetLogFiles,
+    std::vector<std::wstring>& messages
+) {
+    if (!needsReplayBuffer) {
+        return;
+    }
+
+    const bool replaySourceExcludedByPattern =
+        targetLogFiles.HasReplaySourceExcludedByTxtHeaderPattern(
+            parentTarget,
+            SR::kParentReplaySourceLayout,
+            txtHeaderPatternSpecified
+        );
+
+    if (hasBufferLimit && !replaySourceExcludedByPattern) {
+        return;
+    }
+
+    const wchar_t* txtDirArg = nullptr;
+    const wchar_t* jsonlDirArg = nullptr;
+
+    switch (parentTarget) {
+        case SR::JobTarget::StdoutParent:
+            txtDirArg = L"--stdout-dir";
+            jsonlDirArg = L"--stdout-dir-jsonl";
+            break;
+        case SR::JobTarget::StdoutParentRaw:
+            txtDirArg = L"--stdout-dir-raw";
+            break;
+        case SR::JobTarget::StderrSrAndChildParent:
+            txtDirArg = L"--stderr-dir";
+            jsonlDirArg = L"--stderr-dir-jsonl";
+            break;
+        case SR::JobTarget::StderrChildParent:
+            txtDirArg = L"--stderr-dir-child";
+            jsonlDirArg = L"--stderr-dir-child-jsonl";
+            break;
+        case SR::JobTarget::StderrChildParentRaw:
+            txtDirArg = L"--stderr-dir-child-raw";
+            break;
+        case SR::JobTarget::StderrSrParent:
+            txtDirArg = L"--stderr-dir-sr";
+            jsonlDirArg = L"--stderr-dir-sr-jsonl";
+            break;
+        case SR::JobTarget::StderrSrAndChildInclStdoutParent:
+            txtDirArg = L"--stderr-dir-incl-stdout";
+            jsonlDirArg = L"--stderr-dir-incl-stdout-jsonl";
+            break;
+        default:
+            return;
+    }
+
+    const bool isStdout =
+        parentTarget == SR::JobTarget::StdoutParent ||
+        parentTarget == SR::JobTarget::StdoutParentRaw;
+    const wchar_t* streamName = isStdout ? L"stdout" : L"stderr";
+
+    std::wstring message;
+    if (isStdout) {
+        message = L"Stdout buffering is enabled";
+    } else {
+        message = std::wstring(L"Stderr buffering is enabled for ") +
+            SR::JobTargetNameToString(parentTarget);
+    }
+
+    if (replaySourceExcludedByPattern) {
+        message +=
+            L" because the matching Headered TXT log file is not replayable "
+            L"with a custom header pattern.";
+    } else {
+        message += L" without a replayable ";
+        message += streamName;
+        message += L" log file and without a buffer limit.";
+    }
+
+    message += L"\n  EMIT_MODE=end/success/failure may buffer ";
+    message += streamName;
+    message += L" in RAM until replay.";
+    message += L"\n  For replayable ";
+    message += streamName;
+    message += L" logging, consider using ";
+    message += txtDirArg;
+
+    if (jsonlDirArg) {
+        message += L" or ";
+        message += jsonlDirArg;
+    }
+    message += L".";
+
+    if (txtHeaderPatternSpecified && jsonlDirArg) {
+        message +=
+            L"\n  However, when --txt-header-pattern is specified, only ";
+        message += jsonlDirArg;
+        message += L" can provide a compatible replay source for Headered ";
+        message += streamName;
+        message += L" emission.";
+    }
+
+    if (!hasBufferLimit) {
+        message += L"\n  Otherwise, consider using ";
+        message += isStdout
+            ? L"--stdout-max-buffer-bytes"
+            : L"--stderr-max-buffer-bytes";
+        message += L" or --std-total-max-buffer-bytes.";
+    }
+
+    messages.push_back(message);
+}
+
+static void AppendReplayBufferDebugMessages(
     const SR::PrepareRuntimeConfig& config,
     const SRParentEmitPolicy& parentEmitPolicy,
+    const SRTargetLogFiles& targetLogFiles,
     std::vector<std::wstring>& messages
 ) {
     const bool hasTotalLimit =
         config.stdTotalMaxBufferBytes != 0;
-    const bool needStdoutReplayBuffer =
-        parentEmitPolicy.NeedsStdoutReplayBuffer();
-    const bool needStderrReplayBuffer =
-        parentEmitPolicy.NeedsStderrReplayBuffer();
+    const bool txtHeaderPatternSpecified =
+        parentEmitPolicy.TxtHeaderPatternSpecified();
 
-    if (needStdoutReplayBuffer &&
-        config.stdoutMaxBufferBytes == 0 &&
-        !hasTotalLimit) {
-        messages.push_back(
-            L"Stdout buffering is enabled without a replayable stdout log file and without a buffer limit.\n"
-            L"  EMIT_MODE=end/success/failure may buffer stdout in RAM until replay.\n"
-            L"  For replayable stdout logging, consider using --stdout-dir or --stdout-dir-jsonl.\n"
-            L"  Otherwise, consider using --stdout-max-buffer-bytes or --std-total-max-buffer-bytes."
-        );
-    }
+    AppendReplayBufferDebugMessage(
+        parentEmitPolicy.StdoutParentTarget(),
+        parentEmitPolicy.NeedsStdoutReplayBuffer(),
+        config.stdoutMaxBufferBytes != 0 || hasTotalLimit,
+        txtHeaderPatternSpecified,
+        targetLogFiles,
+        messages
+    );
 
-    if (needStderrReplayBuffer &&
-        config.stderrMaxBufferBytes == 0 &&
-        !hasTotalLimit) {
-        const SR::JobTarget stderrParentTarget =
-            parentEmitPolicy.StderrParentTarget();
-        const wchar_t* sourceName =
-            SR::JobTargetNameToString(stderrParentTarget);
-        const wchar_t* dirArg = L"<unknown stderr target>";
-
-        switch (stderrParentTarget) {
-            case SR::JobTarget::StderrSrAndChildParent:
-                dirArg = L"--stderr-dir or --stderr-dir-jsonl";
-                break;
-            case SR::JobTarget::StderrChildParent:
-                dirArg = L"--stderr-dir-child or --stderr-dir-child-jsonl";
-                break;
-            case SR::JobTarget::StderrChildParentRaw:
-                dirArg = L"--stderr-dir-child-raw";
-                break;
-            case SR::JobTarget::StderrSrParent:
-                dirArg = L"--stderr-dir-sr or --stderr-dir-sr-jsonl";
-                break;
-            case SR::JobTarget::StderrSrAndChildInclStdoutParent:
-                dirArg = L"--stderr-dir-incl-stdout or --stderr-dir-incl-stdout-jsonl";
-                break;
-            default:
-                break;
-        }
-
-        messages.push_back(
-            std::wstring(L"Stderr buffering is enabled for ") + sourceName +
-            L" without a matching stderr log file and without a buffer limit.\n"
-            L"  EMIT_MODE=end/success/failure may buffer stderr in RAM until replay.\n"
-            L"  Consider using " + dirArg +
-            L", --stderr-max-buffer-bytes, or --std-total-max-buffer-bytes."
-        );
-    }
+    AppendReplayBufferDebugMessage(
+        parentEmitPolicy.StderrParentTarget(),
+        parentEmitPolicy.NeedsStderrReplayBuffer(),
+        config.stderrMaxBufferBytes != 0 || hasTotalLimit,
+        txtHeaderPatternSpecified,
+        targetLogFiles,
+        messages
+    );
 }
 
 static bool TryExpandConfiguredPath(
@@ -188,10 +270,11 @@ void PrepareRuntime(
     finalizeConfig.runOnSuccessPath.clear();
     finalizeConfig.runOnFailurePath.clear();
 
-    AppendUnboundedBufferedReplayDebugMessages(
+    AppendReplayBufferDebugMessages(
         config,
         parentEmitPolicy,
-        result.unboundedReplayBufferDebugMessages
+        targetLogFiles,
+        result.replayBufferDebugMessages
     );
 
     result.stdoutStdHandleProbe =

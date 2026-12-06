@@ -40,7 +40,7 @@ sr_assert_exit(r 0)
 sr_assert_stdout_txt_header(r "CHILDSTDOUT")
 sr_assert_stdout_occurrence_count(
     r
-    "[payloadType=CHILDSTDOUT]"
+    "[type=CHILDSTDOUT]"
     2
 )
 sr_assert_stdout_occurrence_count(

@@ -33,7 +33,7 @@ function(assert_jsonl_representation case_name expected_representation)
     list(GET records 0 record)
 
     foreach(field IN ITEMS
-        payloadType
+        type
         payloadRepresentation
         payloadText
         payloadBase64
@@ -46,7 +46,7 @@ function(assert_jsonl_representation case_name expected_representation)
     string(JSON dropped_type TYPE "${record}" payloadDropped)
     string(JSON byte_count_type TYPE "${record}" payloadByteCount)
 
-    if(NOT payloadType STREQUAL "ChildStdout")
+    if(NOT type STREQUAL "ChildStdout")
         message(FATAL_ERROR
             "Unexpected payload type for ${case_name}: ${record}"
         )

@@ -8,17 +8,18 @@
 #include <string>
 #include <condition_variable>
 #include <mutex>
-#include <optional>
 
 #include <thread>
 #include <vector>
 
 #include "SRPendingJobTypes.h"
+#include "SRTxtBlockFormatter.h"
 #include "SRWorkerTypes.h"
 
 class SRLifecycleDiagnostics;
 class SRParentEmitPolicy;
 class SRWorkerCommonPolicy;
+class SRTxtBlockHeaderPatternConfigsBuilder;
 namespace SR { class SRWorkerSupervisor; }
 class SRParentEmitWorker {
 public:
@@ -39,7 +40,8 @@ public:
         SRLifecycleDiagnostics* diagnostics,
         SRParentEmitPolicy* parentEmitPolicyOrNull,
         const SR::ParentEmitWorkerTargetLayout& targetLayout,
-        const SRWorkerCommonPolicy& workerCommonPolicy
+        const SRWorkerCommonPolicy& workerCommonPolicy,
+        const SRTxtBlockHeaderPatternConfigsBuilder& patternConfigs
     ) noexcept;
 
 
@@ -154,13 +156,6 @@ private:
         DWORD* outGle
     );
 
-    bool BuildPayloadBytes_(
-        const SR::PendingJob& job,
-        const WriteConfigSnapshot& writeConfig,
-        std::vector<char>& bytesOut
-    );
-
-
 
     void AppendJobResult_(SR::JobResult result);
     static constexpr bool kParentEmitWorkerProbeEnabled = true;
@@ -178,24 +173,15 @@ private:
     SRParentEmitPolicy* parentEmitPolicy_ = nullptr; // non-owning
 
     SRLifecycleDiagnostics* diagnostics_ = nullptr; // non-owning
+    const SRTxtBlockHeaderPatternConfigsBuilder* patternConfigs_ = nullptr; // non-owning
     SR::SRWorkerSupervisor* workerSupervisor_ = nullptr; // non-owning
 
 
     mutable std::mutex domainMutex_;
     mutable std::mutex failureLatchMutex_;
     WorkerDomain domain_;
-    std::optional<SR::JobPayloadType>
-        stdoutParentLastWrittenPayloadType_;
-    bool stdoutParentAtLineStart_ = true;
-    std::optional<SR::JobPayloadType>
-        stderrSrAndChildParentLastWrittenPayloadType_;
-    bool stderrSrAndChildParentAtLineStart_ = true;
-    std::optional<SR::JobPayloadType>
-        stderrChildParentLastWrittenPayloadType_;
-    bool stderrChildParentAtLineStart_ = true;
-    std::optional<SR::JobPayloadType>
-        stderrSrAndChildInclStdoutParentLastWrittenPayloadType_;
-    bool stderrSrAndChildInclStdoutParentAtLineStart_ = true;
+    // Each selected Headered TXT parent target has independent state.
+    std::array<SR::SRTxtBlockFormatter, SR::kJobTargetCount> txtFormatters_{};
 
 
 

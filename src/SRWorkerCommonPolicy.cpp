@@ -52,7 +52,8 @@ bool TryGenerateParsingToken_(
 } // namespace
 
 bool SRWorkerCommonPolicy::Init(
-    const SR::SRWorkerCommonPolicyConfig& config
+    const SR::SRWorkerCommonPolicyConfig& config,
+    bool patternIncludesParsingToken
 ) noexcept {
     needsParsingToken_ = false;
     parsingToken_.clear();
@@ -81,7 +82,9 @@ bool SRWorkerCommonPolicy::Init(
     stderrChildTxtHeaderGranularity_ =
         config.stderrChildTxtHeaderGranularity;
 
-    if (!config.needsParsingToken) {
+    // Generate a parsing token only when an enabled Headered target
+    // and the effective TXT header pattern both require it.
+    if (!config.needsParsingToken || !patternIncludesParsingToken) {
         return true;
     }
 

@@ -1,4 +1,4 @@
-#include "SRPhaseTimelineEntryTxtHeaderParser.h"
+#include "SRTxtBlockHeaderParser.h"
 
 #include <cstddef>
 #include <string>
@@ -6,7 +6,7 @@
 #include <utility>
 
 #include "SRJobTypes.h"
-#include "SRPhaseTimelineEntrySchema.h"
+#include "SRTimelineEntrySchema.h"
 
 #include "TextHelpers.h"
 
@@ -20,7 +20,7 @@ bool TryRetrieveTxtJobPayloadTypeByName_(
     JobPayloadType& payloadType
 ) {
 #define SR_RETRIEVE_TXT_JOB_PAYLOAD_TYPE_(typeName, text) \
-    if (name == TextHelpers::ToUpperAsciiCopy(text)) { \
+    if (TextHelpers::EqualsOrdinalIgnoreCase(name, text)) { \
         payloadType = JobPayloadType::typeName; \
         return true; \
     }
@@ -58,23 +58,21 @@ bool TryReadTxtField_(
     return true;
 }
 
-bool TryConsumeTxtSpaces_(
+bool TryConsumeTxtSeparators_(
     std::string_view header,
     std::size_t& position,
-    std::size_t spaceCount
+    std::string_view separators
 ) noexcept {
     if (position > header.size() ||
-        header.size() - position < spaceCount) {
+        header.size() - position < separators.size()) {
         return false;
     }
 
-    for (std::size_t i = 0; i < spaceCount; ++i) {
-        if (header[position + i] != ' ') {
-            return false;
-        }
+    if (header.compare(position, separators.size(), separators) != 0) {
+        return false;
     }
 
-    position += spaceCount;
+    position += separators.size();
     return true;
 }
 
@@ -93,7 +91,7 @@ bool TryRetrieveTxtPayloadType_(
         ) ||
         !TextHelpers::TryParseTxtStringField(
             payloadTypeField,
-            "payloadType",
+            "type",
             payloadTypeName
         )) {
         return false;
@@ -122,12 +120,17 @@ bool TryParseTxtField_(
     Parser parser,
     Data& data,
     Member member,
-    std::size_t txtSpacesAfter
+    std::string_view txtSeparatorsBefore
 ) {
     if constexpr (enabled) {
         std::string_view field;
 
-        if (!TryReadTxtField_(
+        if (!TryConsumeTxtSeparators_(
+                header,
+                position,
+                txtSeparatorsBefore
+            ) ||
+            !TryReadTxtField_(
                 header,
                 position,
                 field
@@ -136,11 +139,6 @@ bool TryParseTxtField_(
                 field,
                 fieldName,
                 data.*member
-            ) ||
-            !TryConsumeTxtSpaces_(
-                header,
-                position,
-                txtSpacesAfter
             )) {
             return false;
         }
@@ -153,7 +151,7 @@ bool TryParseTxtField_(
 bool TryParseSrDiagTxtSchema_(
     const std::string& header,
     std::size_t position,
-    SRPhaseTimelineEntrySchemaData::SrDiagData& data
+    SRTimelineEntrySchemaData::SrDiagData& data
 ) {
 #define SR_PARSE_TXT_FIELD_( \
     member, \
@@ -164,7 +162,7 @@ bool TryParseSrDiagTxtSchema_(
     txtEnabled, \
     txtFormatter, \
     txtParser, \
-    txtSpacesAfter \
+    txtSeparatorsBefore \
 ) \
     if (!TryParseTxtField_<txtEnabled>( \
             header, \
@@ -173,12 +171,12 @@ bool TryParseSrDiagTxtSchema_(
             txtParser, \
             data, \
             member, \
-            txtSpacesAfter \
+            txtSeparatorsBefore \
         )) { \
         return false; \
     }
 
-    SR_PHASE_TIMELINE_SR_DIAG_SCHEMA_FIELD_TABLE(
+    SR_TIMELINE_SR_DIAG_SCHEMA_FIELD_TABLE(
         SR_PARSE_TXT_FIELD_
     )
 
@@ -191,7 +189,7 @@ bool TryParseSrDiagTxtSchema_(
 bool TryParseChildStdoutTxtSchema_(
     const std::string& header,
     std::size_t position,
-    SRPhaseTimelineEntrySchemaData::ChildStdoutData& data
+    SRTimelineEntrySchemaData::ChildStdoutData& data
 ) {
 #define SR_PARSE_TXT_FIELD_( \
     member, \
@@ -202,7 +200,7 @@ bool TryParseChildStdoutTxtSchema_(
     txtEnabled, \
     txtFormatter, \
     txtParser, \
-    txtSpacesAfter \
+    txtSeparatorsBefore \
 ) \
     if (!TryParseTxtField_<txtEnabled>( \
             header, \
@@ -211,12 +209,12 @@ bool TryParseChildStdoutTxtSchema_(
             txtParser, \
             data, \
             member, \
-            txtSpacesAfter \
+            txtSeparatorsBefore \
         )) { \
         return false; \
     }
 
-    SR_PHASE_TIMELINE_CHILD_STDOUT_SCHEMA_FIELD_TABLE(
+    SR_TIMELINE_CHILD_STDOUT_SCHEMA_FIELD_TABLE(
         SR_PARSE_TXT_FIELD_
     )
 
@@ -228,7 +226,7 @@ bool TryParseChildStdoutTxtSchema_(
 bool TryParseChildStderrTxtSchema_(
     const std::string& header,
     std::size_t position,
-    SRPhaseTimelineEntrySchemaData::ChildStderrData& data
+    SRTimelineEntrySchemaData::ChildStderrData& data
 ) {
 #define SR_PARSE_TXT_FIELD_( \
     member, \
@@ -239,7 +237,7 @@ bool TryParseChildStderrTxtSchema_(
     txtEnabled, \
     txtFormatter, \
     txtParser, \
-    txtSpacesAfter \
+    txtSeparatorsBefore \
 ) \
     if (!TryParseTxtField_<txtEnabled>( \
             header, \
@@ -248,12 +246,12 @@ bool TryParseChildStderrTxtSchema_(
             txtParser, \
             data, \
             member, \
-            txtSpacesAfter \
+            txtSeparatorsBefore \
         )) { \
         return false; \
     }
 
-    SR_PHASE_TIMELINE_CHILD_STDERR_SCHEMA_FIELD_TABLE(
+    SR_TIMELINE_CHILD_STDERR_SCHEMA_FIELD_TABLE(
         SR_PARSE_TXT_FIELD_
     )
 
@@ -267,11 +265,11 @@ bool TryParseChildStderrTxtSchema_(
 bool TryParseTxtSchemaByPayloadType_(
     const std::string& header,
     JobPayloadType payloadType,
-    SRPhaseTimelineEntrySchemaData::SchemaDataVariant& data
+    SRTimelineEntrySchemaData::SchemaDataVariant& data
 ) {
     switch (payloadType) {
         case JobPayloadType::SrDiag: {
-            SRPhaseTimelineEntrySchemaData::SrDiagData parsedData;
+            SRTimelineEntrySchemaData::SrDiagData parsedData;
 
             if (!TryParseSrDiagTxtSchema_(
                     header,
@@ -286,7 +284,7 @@ bool TryParseTxtSchemaByPayloadType_(
         }
 
         case JobPayloadType::ChildStderr: {
-            SRPhaseTimelineEntrySchemaData::ChildStderrData parsedData;
+            SRTimelineEntrySchemaData::ChildStderrData parsedData;
 
             if (!TryParseChildStderrTxtSchema_(
                     header,
@@ -301,7 +299,7 @@ bool TryParseTxtSchemaByPayloadType_(
         }
 
         case JobPayloadType::ChildStdout: {
-            SRPhaseTimelineEntrySchemaData::ChildStdoutData parsedData;
+            SRTimelineEntrySchemaData::ChildStdoutData parsedData;
             if (!TryParseChildStdoutTxtSchema_(
                     header,
                     0,
@@ -320,9 +318,9 @@ bool TryParseTxtSchemaByPayloadType_(
 } // namespace
 
 
-bool SRPhaseTimelineEntryTxtHeaderParser::TryParseHeader(
+bool SRTxtBlockHeaderParser::TryParseHeader(
     const std::string& header,
-    SRPhaseTimelineEntrySchemaData::SchemaDataVariant& data
+    SRTimelineEntrySchemaData::SchemaDataVariant& data
 ) {
     if (header.size() < 2 ||
         header.front() != '[' ||

@@ -11,6 +11,10 @@ class PhaseTimeline;
 
 namespace SR {
 
+// Identifies a native event within the execution timeline.
+// phaseOrderNo is the numeric execution phase identifier.
+// eventOrderNo is the zero-based event order number within that phase.
+// Together, they establish ordering across execution phases.
 struct TimelineEntryKey {
     LifecyclePhase phase = LifecyclePhase::Prepare;
     uint32_t phaseOrderNo = 0;

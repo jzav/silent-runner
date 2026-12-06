@@ -43,7 +43,7 @@ void ExecuteChildProcess(
     const HandleHelpers::StdHandleWriteProbeResult& stdoutStdHandleProbe,
     const HandleHelpers::StdHandleWriteProbeResult& stderrStdHandleProbe,
     const std::wstring& specialCharactersDebugMessage,
-    const std::vector<std::wstring>& unboundedReplayBufferDebugMessages,
+    const std::vector<std::wstring>& replayBufferDebugMessages,
     SRLifecycleDiagnostics& lifecycleDiag,
     std::shared_ptr<ExecutionTimeline> executionTimeline,
     const SRParentEmitPolicy& parentEmitPolicy,

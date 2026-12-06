@@ -12,3 +12,7 @@ sr_run(undefined_command UNSET_ENV SR_D4_UNDEFINED_RAW
 sr_assert_exit(undefined_command 0)
 # cmd.exe leaves this undefined reference literal in a direct -c command.
 sr_assert_stdout_contains(undefined_command "BEFORE%SR_D4_UNDEFINED_RAW%AFTER")
+# Equals signs inside the command string belong to the child command.
+sr_run(command_with_equals ARGS -c "echo A=B --help=false")
+sr_assert_exit(command_with_equals 0)
+sr_assert_stdout_contains(command_with_equals "A=B --help=false")

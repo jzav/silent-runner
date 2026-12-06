@@ -72,12 +72,6 @@ std::wstring BuildExecutionId(
     const std::wstring& generatedSuffix
 );
 
-// UTF-16 wide string -> UTF-8 bytes
-std::vector<char> WideToUtf8(const std::wstring& s);
-
-// UTF-8 bytes / narrow string -> UTF-16 wide string
-std::wstring Utf8ToWide(const std::string& s);
-
 // Stream a file to a destination handle in chunks (no large allocations).
 // Returns true on success; on failure sets *outGle and returns false.
 bool StreamFileToHandle(const std::wstring& path, HANDLE dst, DWORD* outGle);

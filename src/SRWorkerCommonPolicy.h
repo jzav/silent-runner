@@ -23,7 +23,8 @@ public:
     SRWorkerCommonPolicy& operator=(SRWorkerCommonPolicy&&) = delete;
 
     bool Init(
-        const SR::SRWorkerCommonPolicyConfig& config
+        const SR::SRWorkerCommonPolicyConfig& config,
+        bool patternIncludesParsingToken
     ) noexcept;
 
 

@@ -53,7 +53,7 @@ sr_assert_exit(r 0)
 
 sr_assert_stderr_contains(
     r
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_stderr_contains(
     r
@@ -93,7 +93,7 @@ endif()
 # recovery of a deterministic diagnostic prove that branch consumed the dual
 # JSONL representation.
 sr_assert_stderr_txt_header(r "SRDIAGEVENT")
-sr_assert_stderr_contains(r "fullCmdLine=")
+sr_assert_stderr_contains(r "FULL_CMD_LINE=")
 
 sr_assert_file_not_empty("${expected_stdout_log}")
 sr_assert_file_not_empty("${expected_sr_log}")
@@ -116,7 +116,7 @@ endif()
 list(GET stdout_records 0 stdout_record)
 
 foreach(field IN ITEMS
-    payloadType
+    type
     payloadRepresentation
     payloadText
     payloadBase64
@@ -126,7 +126,7 @@ foreach(field IN ITEMS
     string(JSON stdout_${field} GET "${stdout_record}" "${field}")
 endforeach()
 
-if(NOT stdout_payloadType STREQUAL "ChildStdout"
+if(NOT stdout_type STREQUAL "ChildStdout"
     OR NOT stdout_payloadRepresentation STREQUAL "text+base64"
     OR NOT stdout_payloadText STREQUAL "${expected_child_payload}"
     OR NOT stdout_payloadBase64 STREQUAL
@@ -149,7 +149,7 @@ set(sr_record_count 0)
 
 foreach(record IN LISTS sr_records)
     foreach(field IN ITEMS
-        payloadType
+        type
         payloadRepresentation
         payloadText
         payloadBase64
@@ -159,7 +159,7 @@ foreach(record IN LISTS sr_records)
         string(JSON ${field} GET "${record}" "${field}")
     endforeach()
 
-    if(NOT payloadType STREQUAL "SrDiagEvent"
+    if(NOT type STREQUAL "SrDiagEvent"
         OR payloadDropped
         OR NOT payloadRepresentation STREQUAL "text+base64"
         OR payloadText STREQUAL ""

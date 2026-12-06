@@ -27,14 +27,14 @@ static std::wstring BuildHookCommandLine_(const std::wstring& comspec, const std
 static bool EnvironmentNameEquals_(const wchar_t* entry, const std::wstring& name) noexcept {
     if (!entry || name.empty()) return false;
 
-    size_t index = 0;
-    while (entry[index] != L'\0' && entry[index] != L'=') {
-        if (index >= name.size()) return false;
-        if (TextHelpers::ToUpperAscii(entry[index]) != TextHelpers::ToUpperAscii(name[index])) return false;
-        ++index;
-    }
+    const std::wstring_view entryView(entry);
+    const std::size_t separator = entryView.find(L'=');
 
-    return entry[index] == L'=' && index == name.size();
+    return separator != std::wstring_view::npos &&
+           TextHelpers::EqualsOrdinalIgnoreCase(
+               entryView.substr(0, separator),
+               name
+           );
 }
 
 static bool IsOverriddenEnvironmentName_(

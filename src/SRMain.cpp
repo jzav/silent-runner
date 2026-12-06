@@ -16,10 +16,12 @@
 
 #include "SRTypes.h"
 #include "SRConfigsBuilder.h"
+#include "SRTxtBlockHeaderPatternConfigsBuilder.h"
 #include "SRRuntime.h"
 #include "SRExecutionTimeline.h"
 #include "HelpGenerator.h"
 #include "FileHelpers.h"
+#include "TextHelpers.h"
 #include "ErrorHelpers.h"
 #include "ParentStdEmitter.h"
 #include "HandleHelpers.h"
@@ -181,10 +183,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         );
         return 0;
     }
+
+    SRTxtBlockHeaderPatternConfigsBuilder txtBlockHeaderPatternConfigsBuilder;
+    if (!txtBlockHeaderPatternConfigsBuilder.Init(
+            configs.txtBlockHeaderPatternConfigsBuilder
+        )) {
+        SRLifecycleDiagnostics::BestEffortEmitFormattedToParentStderr(
+            FileHelpers::MakeEventUtcTimestamp(),
+            SR::DiagnosticSeverity::Fatal,
+            SR::LifecyclePhase::Prepare,
+            txtBlockHeaderPatternConfigsBuilder.err
+        );
+        return 2;
+    }
     
     // Initialize common execution identity before timeline events are created.
     SRWorkerCommonPolicy workerCommonPolicy;
-    if (!workerCommonPolicy.Init(configs.workerCommonPolicy)) {
+    if (!workerCommonPolicy.Init(
+            configs.workerCommonPolicy,
+            txtBlockHeaderPatternConfigsBuilder.IncludesParsingToken()
+        )) {
         SRLifecycleDiagnostics::BestEffortEmitFormattedToParentStderr(
             FileHelpers::MakeEventUtcTimestamp(),
             SR::DiagnosticSeverity::Fatal,
@@ -230,7 +248,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SRParentEmitPolicy parentEmitPolicy;
     if (!parentEmitPolicy.Init(
             configsBuilder.configs.parentEmitPolicy,
-            targetLogFiles.BuildReplaySourceAvailability(),
+            targetLogFiles.BuildReplaySourceAvailability(
+                configsBuilder.configs.parentEmitPolicy.txtHeaderPatternSpecified
+            ),
             SR::kParentReplaySourceLayout
         )) {
         SRLifecycleDiagnostics::BestEffortEmitFormattedToParentStderr(
@@ -287,7 +307,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             &lifecycleDiag,
             SR::kFileSinkWorkerTargetLayout,
             configsBuilder.configs.fileSinkWorker.jsonlPayloadRepresentation,
-            workerCommonPolicy
+            workerCommonPolicy,
+            txtBlockHeaderPatternConfigsBuilder
         )) {
 
 
@@ -304,7 +325,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             &lifecycleDiag,
             &parentEmitPolicy,
             SR::kParentEmitWorkerTargetLayout,
-            workerCommonPolicy
+            workerCommonPolicy,
+            txtBlockHeaderPatternConfigsBuilder
         )) {
         SRLifecycleDiagnostics::BestEffortEmitFormattedToParentStderr(
             FileHelpers::MakeEventUtcTimestamp(),
@@ -452,7 +474,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         return finalExitCode;
     } catch (const std::exception& ex) {
-        const std::wstring detail = FileHelpers::Utf8ToWide(ex.what());
+        const std::wstring detail = TextHelpers::Utf8ToUtf16WithAnsiFallback(ex.what());
         if (!detail.empty()) {
             lifecycleDiag.FatalErrorLine(
                 L"PrepareRuntime phase failed: unhandled std::exception; " + detail
@@ -554,7 +576,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             prepareResult.stdoutStdHandleProbe,
             prepareResult.stderrStdHandleProbe,
             prepareResult.specialCharactersDebugMessage,
-            prepareResult.unboundedReplayBufferDebugMessages,
+            prepareResult.replayBufferDebugMessages,
             lifecycleDiag,
             executionTimeline,
             parentEmitPolicy,
@@ -571,7 +593,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         runtimeFatal = true;
         runtimeResult.exitCode = 255;
     } catch (const std::exception& ex) {
-        const std::wstring detail = FileHelpers::Utf8ToWide(ex.what());
+        const std::wstring detail = TextHelpers::Utf8ToUtf16WithAnsiFallback(ex.what());
         if (!detail.empty()) {
             lifecycleDiag.FatalErrorLine(
                 L"Runtime phase failed: unhandled std::exception; " + detail
@@ -667,7 +689,7 @@ namespace {
                     L"std::terminate called; active exception=std::bad_alloc"
                 );
             } catch (const std::exception& ex) {
-                const std::wstring detail = FileHelpers::Utf8ToWide(ex.what());
+                const std::wstring detail = TextHelpers::Utf8ToUtf16WithAnsiFallback(ex.what());
                 if (!detail.empty()) {
                     emitTerminateError(
                         L"std::terminate called; active exception=std::exception; " + detail

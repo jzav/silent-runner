@@ -75,13 +75,13 @@ When a child stream ends, any remaining bytes form the final event.
 ### Event Metadata
 
 Each event entering the execution timeline carries metadata describing its
-origin, timestamp, execution identity, phase, event ordering, payload size, and
+payload type, timestamp, execution identity, phase, event ordering, payload size, and
 related processing state. SilentRunner diagnostic events additionally include
 diagnostic severity.
 
 Important metadata fields include:
 
-- `payloadType` -- Identifies child stdout, child stderr, or a SilentRunner
+- `type` -- Identifies child stdout, child stderr, or a SilentRunner
   diagnostic event.
 - `tsUtc` -- UTC event timestamp with millisecond precision.
 - `executionId` -- Identifies the SilentRunner execution.
@@ -140,10 +140,9 @@ Output Destination
     └── Presentation: Raw / Headered / JSON record
 ```
 
-**Parent output channels** are stdout and stderr. **Log file formats**
-are TXT and JSONL. Raw and Headered presentation are supported by parent
-output and TXT log files; JSON record presentation applies only to JSONL
-log files.
+**Parent output channels** are stdout and stderr.
+**Log file formats** are TXT (`.log` extension) and JSONL.
+Raw and Headered presentation are supported by parent output and TXT log files. JSON record presentation applies only to JSONL log files.
 
 In Headered presentation, child event framing determines how headers
 are applied to child stdout/stderr events. JSON record presentation writes one
@@ -166,6 +165,15 @@ framing does not affect the resulting byte stream.
 
 **Headered** adds headers containing event metadata.
 
+The default header format includes all metadata fields available for the corresponding event type. A custom header pattern can select and reorder metadata fields and define their separators.
+
+Parent emission and persistent TXT logging share the same header
+formatting rules. Custom header patterns do not change the underlying
+event metadata, event boundaries, or header granularity.
+
+For configuration details, see
+[TXT Header Pattern](parameters.md#txt-header-pattern).
+
 With `chunk` framing, consecutive child events of the same payload
 type may share a single header. The header contains metadata from
 the first event in the block; subsequent event boundaries are not
@@ -177,10 +185,22 @@ With `lf`, `newline`, or `crlf` framing, each child stdout/stderr line
 SilentRunner diagnostic events always receive individual headers,
 regardless of child event framing.
 
-When a new header must be written and the preceding child payload
-does not end at the start of a new line, SilentRunner inserts an LF
-separator before the header. This separator belongs to the Headered
-presentation and is not part of the child payload itself.
+When a new header must be written and the preceding output does not
+end with LF, SilentRunner inserts an automatic newline before the header.
+This newline belongs to the Headered presentation and is not part of
+the child payload itself.
+
+The automatic newline is LF by default, or CRLF when the configured
+header pattern contains the `crlf` token. The same newline sequence is
+used to terminate SilentRunner diagnostic payloads.
+
+Configured leading separators are applied before subsequent headers
+but are suppressed for the first header in each output target.
+Configured trailing separators separate the header from its payload.
+
+The default header format ends with LF. A custom header pattern
+determines its own trailing separators, allowing the payload to
+continue on the same line as the header.
 
 #### JSON Record Presentation
 
@@ -194,3 +214,6 @@ child event framing for all events passing the filter.
 The `--jsonl-payload-representation` option does not change event
 boundaries. It controls only how the payload of each individual
 event is represented inside its JSONL record.
+
+For configuration details, see
+[JSONL Payload Representation](parameters.md#jsonl-payload-representation).

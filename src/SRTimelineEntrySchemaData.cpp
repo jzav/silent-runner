@@ -1,7 +1,7 @@
-#include "SRPhaseTimelineEntrySchemaData.h"
+#include "SRTimelineEntrySchemaData.h"
 #include <vector>
 
-#include "SRPhaseTimelineEntry.h"
+#include "SRTimelineEntry.h"
 #include "TextHelpers.h"
 
 namespace SR {
@@ -126,9 +126,8 @@ void PopulateChildPayloadFields_(
 
 } // namespace
 
-SRPhaseTimelineEntrySchemaData::SrDiagData::SrDiagData(
-    const SrDiagEntry& entry,
-    JsonlPayloadRepresentation payloadRepresentationMode
+SRTimelineEntrySchemaData::SrDiagData::SrDiagData(
+    const SrDiagEntry& entry
 )
     : source(&entry),
       payloadType(SR::JobPayloadTypeName(entry.payloadType)),
@@ -140,7 +139,13 @@ SRPhaseTimelineEntrySchemaData::SrDiagData::SrDiagData(
           PayloadDroppedFromReplayStorage_(entry.replayPayloadStorage)
       ),
       payloadByteCount(entry.payloadByteCount),
-      severity(SR::DiagnosticSeverityToToken(entry.severity)) {
+      severity(SR::DiagnosticSeverityToToken(entry.severity)) {}
+
+SRTimelineEntrySchemaData::SrDiagData::SrDiagData(
+    const SrDiagEntry& entry,
+    JsonlPayloadRepresentation payloadRepresentationMode
+)
+    : SrDiagData(entry) {
     PopulateSrDiagPayloadFields_(
         entry.message,
         payloadDropped,
@@ -153,9 +158,8 @@ SRPhaseTimelineEntrySchemaData::SrDiagData::SrDiagData(
 
 
 
-SRPhaseTimelineEntrySchemaData::ChildStdoutData::ChildStdoutData(
-    const ChildStdoutEntry& entry,
-    JsonlPayloadRepresentation payloadRepresentationMode
+SRTimelineEntrySchemaData::ChildStdoutData::ChildStdoutData(
+    const ChildStdoutEntry& entry
 )
     : source(&entry),
       payloadType(SR::JobPayloadTypeName(entry.payloadType)),
@@ -166,7 +170,13 @@ SRPhaseTimelineEntrySchemaData::ChildStdoutData::ChildStdoutData(
       payloadDropped(
           PayloadDroppedFromReplayStorage_(entry.replayPayloadStorage)
       ),
-      payloadByteCount(entry.payloadByteCount) {
+      payloadByteCount(entry.payloadByteCount) {}
+
+SRTimelineEntrySchemaData::ChildStdoutData::ChildStdoutData(
+    const ChildStdoutEntry& entry,
+    JsonlPayloadRepresentation payloadRepresentationMode
+)
+    : ChildStdoutData(entry) {
     PopulateChildPayloadFields_(
         entry.bytes,
         payloadDropped,
@@ -178,9 +188,8 @@ SRPhaseTimelineEntrySchemaData::ChildStdoutData::ChildStdoutData(
 }
 
 
-SRPhaseTimelineEntrySchemaData::ChildStderrData::ChildStderrData(
-    const ChildStderrEntry& entry,
-    JsonlPayloadRepresentation payloadRepresentationMode
+SRTimelineEntrySchemaData::ChildStderrData::ChildStderrData(
+    const ChildStderrEntry& entry
 )
     : source(&entry),
       payloadType(SR::JobPayloadTypeName(entry.payloadType)),
@@ -191,7 +200,13 @@ SRPhaseTimelineEntrySchemaData::ChildStderrData::ChildStderrData(
       payloadDropped(
           PayloadDroppedFromReplayStorage_(entry.replayPayloadStorage)
       ),
-      payloadByteCount(entry.payloadByteCount) {
+      payloadByteCount(entry.payloadByteCount) {}
+
+SRTimelineEntrySchemaData::ChildStderrData::ChildStderrData(
+    const ChildStderrEntry& entry,
+    JsonlPayloadRepresentation payloadRepresentationMode
+)
+    : ChildStderrData(entry) {
     PopulateChildPayloadFields_(
         entry.bytes,
         payloadDropped,

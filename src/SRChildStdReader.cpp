@@ -408,7 +408,7 @@ void SRChildStreamReader::Run_() noexcept {
     if (diag_.IsDebugEnabled()) {
         try {
             diag_.DebugLine(
-                stdoutRouter_ ? L"stdout reader started" : L"stderr reader started"
+                stdoutRouter_ ? L"Stdout reader started" : L"Stderr reader started"
             );
         } catch (...) {
             // Optional diagnostics must not interrupt the reader.
@@ -466,7 +466,7 @@ void SRChildStreamReader::Run_() noexcept {
 }
 
 void SRChildStreamReader::LogResult_() noexcept {
-    const wchar_t* stream = stdoutRouter_ ? L"stdout" : L"stderr";
+    const wchar_t* stream = stdoutRouter_ ? L"Stdout" : L"Stderr";
     if (readError_ != ERROR_SUCCESS ||
         cancelError_ != ERROR_SUCCESS ||
         exceptionCaught_ || routingFailed_) {

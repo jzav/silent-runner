@@ -66,7 +66,7 @@ void ExecutionTimeline::SetJobsExchange(SRJobsExchange& jobsExchange) {
     std::lock_guard<std::mutex> lock(mutex_);
     jobsExchange_ = &jobsExchange;
 }
-void ExecutionTimeline::EnqueuePendingJobs_(
+void ExecutionTimeline::EnqueuePendingJobsLocked_(
     const SR::PendingJobs& pendingJobs,
     SR::EventSummary* eventSummaryOrNull
 ) {
@@ -326,7 +326,7 @@ bool ExecutionTimeline::HarvestCompletedJobs_(
             eventSummaryOrNull->eventKey.phaseOrderNo =
                 currentPhase_->phaseOrderNo;
             eventSummaryOrNull->eventKey.eventOrderNo =
-                currentPhase_->nextEventOrderNo;
+                currentPhase_->nextEventOrderNo++;
         }
         SR::TimelineEntryLocationResolveBatch batch;
         GroupCompletedResults_(completedResults, batch);
@@ -508,14 +508,14 @@ bool ExecutionTimeline::RouteEventSummary_(
                 nullptr
             );
         }
+        // Preserve timeline order when dispatching event summary jobs.
+        if (timelineEntryLocationsResolved && !pendingJobs.empty()) {
+            EnqueuePendingJobsLocked_(pendingJobs, nullptr);
+        }
     }
 
     if (!timelineEntryLocationsResolved) {
         return false;
-    }
-
-    if (!pendingJobs.empty()) {
-        EnqueuePendingJobs_(pendingJobs, nullptr);
     }
 
     return true;

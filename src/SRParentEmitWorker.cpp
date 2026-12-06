@@ -1,7 +1,7 @@
 // SRParentEmitWorker.cpp
 #include "SRParentEmitWorker.h"
 
-#include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -11,10 +11,8 @@
 #include "ParentStdEmitter.h"
 #include "SRParentEmitPolicy.h"
 #include "SRJobDiagnostics.h"
-#include "SRPhaseTimelineEntry.h"
-#include "SRPhaseTimelineEntryFormatter.h"
+#include "SRTimelineEntry.h"
 
-#include "TextHelpers.h"
 #include "SRLifecycleDiagnostics.h"
 #include "SRThreading.h"
 #include "SRWorkerSupervisor.h"
@@ -40,9 +38,11 @@ bool SRParentEmitWorker::Init(
     SRLifecycleDiagnostics* diagnostics,
     SRParentEmitPolicy* parentEmitPolicyOrNull,
     const SR::ParentEmitWorkerTargetLayout& targetLayout,
-    const SRWorkerCommonPolicy& workerCommonPolicy
+    const SRWorkerCommonPolicy& workerCommonPolicy,
+    const SRTxtBlockHeaderPatternConfigsBuilder& patternConfigs
 ) noexcept {
     diagnostics_ = diagnostics;
+    patternConfigs_ = &patternConfigs;
     ProbeLine_(L"SRParentEmitWorker::Init");
 
     {
@@ -78,14 +78,9 @@ bool SRParentEmitWorker::Init(
     }
 
 
-    stdoutParentLastWrittenPayloadType_.reset();
-    stdoutParentAtLineStart_ = true;
-    stderrSrAndChildParentLastWrittenPayloadType_.reset();
-    stderrSrAndChildParentAtLineStart_ = true;
-    stderrChildParentLastWrittenPayloadType_.reset();
-    stderrChildParentAtLineStart_ = true;
-    stderrSrAndChildInclStdoutParentLastWrittenPayloadType_.reset();
-    stderrSrAndChildInclStdoutParentAtLineStart_ = true;
+    for (auto& formatter : txtFormatters_) {
+        formatter.Reset();
+    }
 
 
     {
@@ -590,12 +585,37 @@ bool SRParentEmitWorker::TryEmitParentTarget_(
 
 
     std::vector<char> bytes;
-    if (!BuildPayloadBytes_(job, writeConfig, bytes)) {
+    std::optional<SR::SRTxtBlockFormatter::FormattedEvent> formattedTxt;
+    SR::SRTxtBlockFormatter* formatter = nullptr;
 
-        if (outGle) {
-            *outGle = ERROR_INVALID_DATA;
+    if (targetConfig.headerEnabled) {
+        formatter = &txtFormatters_[
+            static_cast<std::size_t>(targetConfig.target)
+        ];
+        formattedTxt = formatter->FormatEvent(
+            job,
+            writeConfig.parsingToken,
+            writeConfig.executionId,
+            writeConfig.stdoutTxtHeaderGranularity,
+            writeConfig.stderrChildTxtHeaderGranularity,
+            *patternConfigs_
+        );
+        formattedTxt->AppendTo(bytes);
+    } else {
+        // Raw presentation retains the original child stream bytes.
+        switch (job.payloadType) {
+            case SR::JobPayloadType::ChildStdout:
+                bytes = job.childStdout.bytes;
+                break;
+            case SR::JobPayloadType::ChildStderr:
+                bytes = job.childStderr.bytes;
+                break;
+            default:
+                if (outGle) {
+                    *outGle = ERROR_INVALID_DATA;
+                }
+                return false;
         }
-        return false;
     }
 
     if (bytes.empty()) {
@@ -630,265 +650,11 @@ bool SRParentEmitWorker::TryEmitParentTarget_(
         return false;
     }
 
-    if (targetConfig.headerEnabled) {
-        std::optional<SR::JobPayloadType>* lastWrittenPayloadType = nullptr;
-        bool* atLineStart = nullptr;
-    
-        switch (targetConfig.target) {
-            case SR::JobTarget::StdoutParent:
-                lastWrittenPayloadType =
-                    &stdoutParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stdoutParentAtLineStart_;
-                break;
-
-            case SR::JobTarget::StderrSrAndChildParent:
-                lastWrittenPayloadType =
-                    &stderrSrAndChildParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrSrAndChildParentAtLineStart_;
-                break;
-
-            case SR::JobTarget::StderrChildParent:
-                lastWrittenPayloadType =
-                    &stderrChildParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrChildParentAtLineStart_;
-                break;
-
-            case SR::JobTarget::StderrSrAndChildInclStdoutParent:
-                lastWrittenPayloadType =
-                    &stderrSrAndChildInclStdoutParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrSrAndChildInclStdoutParentAtLineStart_;
-                break;
-
-            default:
-                break;
-        }
-    
-        if (lastWrittenPayloadType && atLineStart) {
-            *lastWrittenPayloadType = job.payloadType;
-    
-            switch (job.payloadType) {
-                case SR::JobPayloadType::SrDiag:
-                    *atLineStart = true;
-                    break;
-    
-                case SR::JobPayloadType::ChildStderr:
-                    *atLineStart =
-                        job.childStderr.bytes.empty() ||
-                        job.childStderr.bytes.back() == '\n';
-                    break;
-    
-                case SR::JobPayloadType::ChildStdout:
-                    *atLineStart =
-                        job.childStdout.bytes.empty() ||
-                        job.childStdout.bytes.back() == '\n';
-                    break;
-            }
-        }
+    if (formatter) {
+        formatter->Commit(*formattedTxt);
     }
-
 
     return true;
-}
-
-// Builds the complete byte sequence for one parent-target emission.
-//
-    // For parseable parent output, this method applies the same
-    // block framing contract as the file-sink TXT path:
-    // - decides whether a block header is required,
-    // - obtains the header text from SRPhaseTimelineEntryFormatter,
-    // - inserts a separating LF when the previous child payload did not end at a
-    //   line boundary,
-    // - appends the original diagnostic or child payload bytes.
-    //
-    // For non-parseable parent targets, child payload bytes are forwarded unchanged.
-    //
-    // This method only constructs bytes. The caller performs the actual parent
-    // handle write and updates framing state after a successful emission.
-    //
-    // Keep parent TXT header selection, LF separation, and payload ordering
-    // aligned with SRFileSinkWorker::TryWriteTxtTarget_().
-
-bool SRParentEmitWorker::BuildPayloadBytes_(
-    const SR::PendingJob& job,
-    const WriteConfigSnapshot& writeConfig,
-    std::vector<char>& bytesOut
-) {
-    bytesOut.clear();
-
-    const ParentTargetConfig& targetConfig = writeConfig.targetConfig;
-
-
-    if (targetConfig.headerEnabled) {
-
-        const std::string& parsingToken = writeConfig.parsingToken;
-        bool headerRequired = false;
-        std::optional<SR::JobPayloadType>* lastWrittenPayloadType = nullptr;
-        bool* atLineStart = nullptr;
-    
-        switch (targetConfig.target) {
-            case SR::JobTarget::StdoutParent:
-                lastWrittenPayloadType =
-                    &stdoutParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stdoutParentAtLineStart_;
-                break;
-
-            case SR::JobTarget::StderrSrAndChildParent:
-                lastWrittenPayloadType =
-                    &stderrSrAndChildParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrSrAndChildParentAtLineStart_;
-                break;
-
-            case SR::JobTarget::StderrChildParent:
-                lastWrittenPayloadType =
-                    &stderrChildParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrChildParentAtLineStart_;
-                break;
-
-            case SR::JobTarget::StderrSrAndChildInclStdoutParent:
-                lastWrittenPayloadType =
-                    &stderrSrAndChildInclStdoutParentLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrSrAndChildInclStdoutParentAtLineStart_;
-                break;
-
-            default:
-                break;
-        }
-    
-        const bool startsNewBlock =
-            lastWrittenPayloadType &&
-            (
-                !lastWrittenPayloadType->has_value() ||
-                lastWrittenPayloadType->value() != job.payloadType
-            );
-
-        std::string header;
-
-        // Determine whether this payload starts a new TXT block and build the
-        // corresponding block header when required.
-        switch (job.payloadType) {
-            case SR::JobPayloadType::SrDiag:
-                headerRequired = true;
-                header =
-                    SR::SRPhaseTimelineEntryFormatter::FormatSrDiagTxtHeader(
-                        job.srDiag,
-                        parsingToken,
-                        writeConfig.executionId
-                    );
-                break;
-
-            case SR::JobPayloadType::ChildStderr:
-                headerRequired =
-                    writeConfig.stderrChildTxtHeaderGranularity ==
-                        SR::ChildTxtHeaderGranularity::Event ||
-                    startsNewBlock;
-
-
-
-                if (headerRequired) {
-                    header =
-                        SR::SRPhaseTimelineEntryFormatter::FormatChildStderrTxtHeader(
-                            job.childStderr,
-                            parsingToken,
-                            writeConfig.executionId
-                        );
-                }
-                break;
-
-            case SR::JobPayloadType::ChildStdout:
-                headerRequired =
-                    writeConfig.stdoutTxtHeaderGranularity ==
-
-                        SR::ChildTxtHeaderGranularity::Event ||
-                    startsNewBlock;
-    
-                if (headerRequired) {
-                    header =
-                        SR::SRPhaseTimelineEntryFormatter::FormatChildStdoutTxtHeader(
-                            job.childStdout,
-                            parsingToken,
-                            writeConfig.executionId
-                        );
-                }
-                break;
-
-        }
-
-        if (headerRequired) {
-            if (atLineStart && !*atLineStart) {
-                bytesOut.push_back('\n');
-            }
-
-
-            bytesOut.insert(
-                bytesOut.end(),
-                header.begin(),
-                header.end()
-            );
-            bytesOut.push_back('\n');
-        }
-
-        // Append the payload representation that follows the parseable TXT header.
-        switch (job.payloadType) {
-            case SR::JobPayloadType::SrDiag: {
-                const std::string utf8Bytes =
-
-                    TextHelpers::Utf16ToUtf8(job.srDiag.message);
-
-                bytesOut.insert(
-                    bytesOut.end(),
-                    utf8Bytes.begin(),
-
-                    utf8Bytes.end()
-
-                );
-                bytesOut.push_back('\n');
-                return true;
-            }
-
-            case SR::JobPayloadType::ChildStderr:
-                bytesOut.insert(
-                    bytesOut.end(),
-                    job.childStderr.bytes.begin(),
-                    job.childStderr.bytes.end()
-                );
-                return true;
-
-            case SR::JobPayloadType::ChildStdout:
-                bytesOut.insert(
-                    bytesOut.end(),
-                    job.childStdout.bytes.begin(),
-                    job.childStdout.bytes.end()
-                );
-                return true;
-        }
-
-        return false;
-    } else {
-        // Build the raw byte representation for parent targets without TXT block
-
-        // framing.
-        switch (job.payloadType) {
-
-            case SR::JobPayloadType::ChildStdout:
-                bytesOut = job.childStdout.bytes;
-                return true;
-
-            case SR::JobPayloadType::ChildStderr:
-                bytesOut = job.childStderr.bytes;
-                return true;
-
-            default:
-                return false;
-        }
-    }
 }
 
 SR::WorkerSummaries SRParentEmitWorker::TakeWorkerSummaries() {

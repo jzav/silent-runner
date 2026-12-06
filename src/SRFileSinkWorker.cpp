@@ -6,12 +6,11 @@
 #include <stdexcept>
 #include <utility>
 
-#include "FileHelpers.h"
 #include "LogWriter.h"
 #include "SRTargetLogFiles.h"
 
-#include "SRPhaseTimelineEntry.h"
-#include "SRPhaseTimelineEntryFormatter.h"
+#include "SRTimelineEntry.h"
+#include "SRTimelineEntryJsonlFormatter.h"
 
 #include "SRLifecycleDiagnostics.h"
 #include "SRJobDiagnostics.h"
@@ -23,7 +22,6 @@
 
 namespace {
 
-static constexpr char kLf = '\n';
 const SR::FileSinkWorkerFailureState::TargetFailure* FindFileTargetFailure_(
     const SR::FileSinkWorkerFailureState& failure,
     SR::JobTarget target
@@ -68,10 +66,12 @@ bool SRFileSinkWorker::Init(
     SRLifecycleDiagnostics* diagnostics,
     const SR::FileSinkWorkerTargetLayout& targetLayout,
     SR::JsonlPayloadRepresentation jsonlPayloadRepresentation,
-    const SRWorkerCommonPolicy& workerCommonPolicy
+    const SRWorkerCommonPolicy& workerCommonPolicy,
+    const SRTxtBlockHeaderPatternConfigsBuilder& patternConfigs
 ) {
 
     diagnostics_ = diagnostics;
+    patternConfigs_ = &patternConfigs;
     ProbeLine_(L"SRFileSinkWorker::Init");
 
     {
@@ -117,14 +117,9 @@ bool SRFileSinkWorker::Init(
     }
 
     
-    stdoutTxtLastWrittenPayloadType_.reset();
-    stdoutTxtAtLineStart_ = true;
-    stderrSrAndChildTxtLastWrittenPayloadType_.reset();
-    stderrSrAndChildTxtAtLineStart_ = true;
-    stderrChildTxtLastWrittenPayloadType_.reset();
-    stderrChildTxtAtLineStart_ = true;
-    stderrSrAndChildInclStdoutTxtLastWrittenPayloadType_.reset();
-    stderrSrAndChildInclStdoutTxtAtLineStart_ = true;
+    for (auto& formatter : txtFormatters_) {
+        formatter.Reset();
+    }
 
     
     return true;
@@ -844,22 +839,8 @@ void SRFileSinkWorker::SuppressFileTargetAfterWriteFailure_(
 // -----------------------------------------------------------------------------
 
 // Serializes and writes one pending job to a TXT file target.
-//
-    // For parseable TXT targets, this method owns the block framing:
-    // - determines whether a payload header is required,
-    // - formats the header through SRPhaseTimelineEntryFormatter,
-    // - inserts an LF before a header when the preceding child payload did not end
-    //   at a line boundary,
-    // - writes the entry payload,
-    // - updates TXT block and line-boundary state.
-    //
-    // For non-parseable TXT targets, child stdout/stderr payloads remain raw bytes.
-    //
-    // The formatter defines header and line contents; this method defines their
-    // placement, framing, writing, and flushing.
-    //
-    // Keep TXT header selection, LF separation, and payload ordering aligned
-    // with SRParentEmitWorker::BuildPayloadBytes_().
+// Headered presentation is prepared by SRTxtBlockFormatter. Raw targets
+// bypass the formatter and preserve the original child bytes.
 bool SRFileSinkWorker::TryWriteTxtTarget_(
     const SR::PendingJob& job,
     const WriteConfigSnapshot& writeConfig,
@@ -897,193 +878,46 @@ bool SRFileSinkWorker::TryWriteTxtTarget_(
     }
 
     if (targetConfig.headerEnabled) {
+        auto& formatter = txtFormatters_[
+            static_cast<std::size_t>(targetConfig.target)
+        ];
+        const auto formatted = formatter.FormatEvent(
+            job,
+            writeConfig.parsingToken,
+            writeConfig.executionId,
+            writeConfig.stdoutTxtHeaderGranularity,
+            writeConfig.stderrChildTxtHeaderGranularity,
+            *patternConfigs_
+        );
 
-        const std::string& parsingToken = writeConfig.parsingToken;
-
-        bool headerRequired = false;
-        std::string header;
-        std::optional<SR::JobPayloadType>* lastWrittenPayloadType = nullptr;
-        bool* atLineStart = nullptr;
-        switch (targetConfig.target) {
-            case SR::JobTarget::StdoutTxt:
-                lastWrittenPayloadType =
-                    &stdoutTxtLastWrittenPayloadType_;
-                atLineStart =
-                    &stdoutTxtAtLineStart_;
-                break;
-            case SR::JobTarget::StderrSrAndChildTxt:
-                lastWrittenPayloadType =
-                    &stderrSrAndChildTxtLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrSrAndChildTxtAtLineStart_;
-                break;
-            case SR::JobTarget::StderrChildTxt:
-                lastWrittenPayloadType =
-                    &stderrChildTxtLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrChildTxtAtLineStart_;
-                break;
-            case SR::JobTarget::StderrSrAndChildInclStdoutTxt:
-                lastWrittenPayloadType =
-                    &stderrSrAndChildInclStdoutTxtLastWrittenPayloadType_;
-                atLineStart =
-                    &stderrSrAndChildInclStdoutTxtAtLineStart_;
-                break;
-            default:
-                break;
-        }
-        const bool startsNewBlock =
-            lastWrittenPayloadType &&
-            (
-                !*lastWrittenPayloadType ||
-                **lastWrittenPayloadType != job.payloadType
-            );
-
-
-        // Determine whether this payload starts a new TXT block and build the
-        // corresponding block header when required.
-        switch (job.payloadType) {
-            case SR::JobPayloadType::SrDiag:
-                headerRequired = true;
-                header =
-                    SR::SRPhaseTimelineEntryFormatter::FormatSrDiagTxtHeader(
-                        job.srDiag,
-                        parsingToken,
-                        writeConfig.executionId
-                    );
-                break;
-
-            case SR::JobPayloadType::ChildStderr:
-                headerRequired =
-                    writeConfig.stderrChildTxtHeaderGranularity ==
-                        SR::ChildTxtHeaderGranularity::Event ||
-                    startsNewBlock;
-
-                if (headerRequired) {
-                    header =
-                        SR::SRPhaseTimelineEntryFormatter::FormatChildStderrTxtHeader(
-                            job.childStderr,
-                            parsingToken,
-                            writeConfig.executionId
-                        );
-                }
-                break;
-            case SR::JobPayloadType::ChildStdout:
-                headerRequired =
-                    writeConfig.stdoutTxtHeaderGranularity ==
-
-                        SR::ChildTxtHeaderGranularity::Event ||
-                    startsNewBlock;
-
-                if (headerRequired) {
-                    header =
-                        SR::SRPhaseTimelineEntryFormatter::FormatChildStdoutTxtHeader(
-                            job.childStdout,
-                            parsingToken,
-                            writeConfig.executionId
-                        );
-                }
-                break;
-
-        }
-
-        if (headerRequired) {
-            if (atLineStart && !*atLineStart) {
-                if (!targetConfig.writer->WriteRaw(&kLf, 1, outGle)) {
-                    return false;
-                }
-                *atLineStart = true;
-            }
-
-
-            if (!targetConfig.writer->WriteLine(
-
-                    header.data(),
-                    header.size(),
-                    outGle
-                )) {
-                return false;
-            }
-        }
-
-        // Write the payload representation that follows the parseable TXT header.
-        switch (job.payloadType) {
-            case SR::JobPayloadType::SrDiag: {
-                const std::vector<char> utf8Bytes =
-
-                    FileHelpers::WideToUtf8(job.srDiag.message);
-
-                if (!utf8Bytes.empty() &&
-
-                    !targetConfig.writer->WriteRaw(
-
-                        utf8Bytes.data(),
-
-                        utf8Bytes.size(),
-
-                        outGle
-                    )) {
-                    return false;
-                }
-
-                if (!targetConfig.writer->WriteRaw(&kLf, 1, outGle)) {
-
-                    return false;
-                }
-                break;
-            }
-
-            case SR::JobPayloadType::ChildStderr:
-                if (!job.childStderr.bytes.empty() &&
-                    !targetConfig.writer->WriteRaw(
-
-                        job.childStderr.bytes.data(),
-                        job.childStderr.bytes.size(),
-                        outGle
-                    )) {
-                    return false;
-                }
-                break;
-
-            case SR::JobPayloadType::ChildStdout:
-                if (!job.childStdout.bytes.empty() &&
-                    !targetConfig.writer->WriteRaw(
-                        job.childStdout.bytes.data(),
-                        job.childStdout.bytes.size(),
-                        outGle
-                    )) {
-                    return false;
-                }
-                break;
-
-        }
-
-        if (!targetConfig.writer->Flush(outGle)) {
-
+        if (!formatted.prefix.empty() &&
+            !targetConfig.writer->WriteRaw(
+                formatted.prefix.data(), formatted.prefix.size(), outGle
+            )) {
             return false;
         }
 
-        if (lastWrittenPayloadType && atLineStart) {
-            *lastWrittenPayloadType = job.payloadType;
-            // Update the framed TXT line-boundary state after the payload has
-            // been written successfully.
-            switch (job.payloadType) {
-                case SR::JobPayloadType::SrDiag:
-                    *atLineStart = true;
-                    break;
-                case SR::JobPayloadType::ChildStderr:
-                    *atLineStart =
-                        job.childStderr.bytes.empty() ||
-                        job.childStderr.bytes.back() == kLf;
-                    break;
-                case SR::JobPayloadType::ChildStdout:
-                    *atLineStart =
-                        job.childStdout.bytes.empty() ||
-                        job.childStdout.bytes.back() == kLf;
-                    break;
-            }
+        if (formatted.PayloadSize() != 0 &&
+            !targetConfig.writer->WriteRaw(
+                formatted.PayloadData(), formatted.PayloadSize(), outGle
+            )) {
+            return false;
         }
 
+        if (!formatted.diagnosticNewline.empty() &&
+            !targetConfig.writer->WriteRaw(
+                formatted.diagnosticNewline.data(),
+                formatted.diagnosticNewline.size(),
+                outGle
+            )) {
+            return false;
+        }
+
+        if (!targetConfig.writer->Flush(outGle)) {
+            return false;
+        }
+
+        formatter.Commit(formatted);
         return true;
     } else {
         const std::vector<char>* payloadBytes = nullptr;
@@ -1174,7 +1008,7 @@ bool SRFileSinkWorker::TryWriteJsonlTarget_(
     std::string line;
     switch (job.payloadType) {
         case SR::JobPayloadType::SrDiag:
-            line = SR::SRPhaseTimelineEntryFormatter::FormatJsonLine(
+            line = SR::SRTimelineEntryJsonlFormatter::FormatJsonLine(
                 job.srDiag,
                 writeConfig.jsonlPayloadRepresentation,
                 writeConfig.executionId
@@ -1182,7 +1016,7 @@ bool SRFileSinkWorker::TryWriteJsonlTarget_(
             break;
 
         case SR::JobPayloadType::ChildStdout:
-            line = SR::SRPhaseTimelineEntryFormatter::FormatJsonLine(
+            line = SR::SRTimelineEntryJsonlFormatter::FormatJsonLine(
                 job.childStdout,
                 writeConfig.jsonlPayloadRepresentation,
                 writeConfig.executionId
@@ -1190,7 +1024,7 @@ bool SRFileSinkWorker::TryWriteJsonlTarget_(
             break;
 
         case SR::JobPayloadType::ChildStderr:
-            line = SR::SRPhaseTimelineEntryFormatter::FormatJsonLine(
+            line = SR::SRTimelineEntryJsonlFormatter::FormatJsonLine(
                 job.childStderr,
                 writeConfig.jsonlPayloadRepresentation,
                 writeConfig.executionId

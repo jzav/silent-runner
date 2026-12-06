@@ -55,7 +55,7 @@ sr_assert_exit(r 0)
 sr_assert_file_not_empty("${expected_diag_log}")
 sr_assert_file_contains(
     "${expected_diag_log}"
-    "[PARENT-REPLAY] Replay completed with result ok using plan: "
+    "PARENT-REPLAY: Replay completed with result ok using plan: "
 )
 sr_assert_file_contains(
     "${expected_diag_log}"

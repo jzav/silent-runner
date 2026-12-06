@@ -25,8 +25,9 @@ enum class ConfigArgumentTopic {
     ProcessEnvironment,
     ExecutionId,
     ParentEmission,
-    ChildEventSeparation,
+    ChildEventFraming,
     PersistentLogging,
+    OutputPresentation,
     LogRetention,
     Buffering,
     PostExecutionHooks,
@@ -107,10 +108,10 @@ namespace Resolution {
     X(IdPrefix,                         L"IdPrefix",                         L"--id-prefix",                        nullptr,  ExecutionId,         Value,        WString) \
     X(IdBase,                           L"IdBase",                           L"--id-base",                          nullptr,  ExecutionId,         Value,        WString) \
     X(IdSuffix,                         L"IdSuffix",                         L"--id-suffix",                        nullptr,  ExecutionId,         Value,        IdSuffixMode) \
-    X(StdoutEventFraming,                L"StdoutEventFraming",                L"--stdout-event-framing",                nullptr,  ChildEventSeparation, Value, ChildEventFraming) \
-    X(StdoutEventNewlineMaxBytes,        L"StdoutEventNewlineMaxBytes",        L"--stdout-event-newline-max-bytes",      nullptr,  ChildEventSeparation, Value, UInt64) \
-    X(StderrChildEventFraming,           L"StderrChildEventFraming",           L"--stderr-child-event-framing",          nullptr,  ChildEventSeparation, Value, ChildEventFraming) \
-    X(StderrChildEventNewlineMaxBytes,   L"StderrChildEventNewlineMaxBytes",   L"--stderr-child-event-newline-max-bytes", nullptr, ChildEventSeparation, Value, UInt64) \
+    X(StdoutEventFraming,                L"StdoutEventFraming",                L"--stdout-event-framing",                nullptr,  ChildEventFraming,    Value, ChildEventFraming) \
+    X(StdoutEventNewlineMaxBytes,        L"StdoutEventNewlineMaxBytes",        L"--stdout-event-newline-max-bytes",      nullptr,  ChildEventFraming,    Value, UInt64) \
+    X(StderrChildEventFraming,           L"StderrChildEventFraming",           L"--stderr-child-event-framing",          nullptr,  ChildEventFraming,    Value, ChildEventFraming) \
+    X(StderrChildEventNewlineMaxBytes,   L"StderrChildEventNewlineMaxBytes",   L"--stderr-child-event-newline-max-bytes", nullptr, ChildEventFraming,    Value, UInt64) \
     X(StdoutEmit,                       L"StdoutEmit",                       L"--stdout-emit",                       nullptr,  ParentEmission,      Value,        EmitMode) \
     X(StdoutEmitRaw,                    L"StdoutEmitRaw",                    L"--stdout-emit-raw",                   nullptr,  ParentEmission,      Value,        EmitMode) \
     X(StderrEmit,                       L"StderrEmit",                       L"--stderr-emit",                       nullptr,  ParentEmission,      Value,        EmitMode) \
@@ -130,7 +131,8 @@ namespace Resolution {
     X(StderrDirSrJsonl,                   L"StderrDirSrJsonl",                   L"--stderr-dir-sr-jsonl",               nullptr,  PersistentLogging,   Value,        WString) \
     X(StderrDirInclStdout,                L"StderrDirInclStdout",                L"--stderr-dir-incl-stdout",             nullptr,  PersistentLogging,   Value,        WString) \
     X(StderrDirInclStdoutJsonl,            L"StderrDirInclStdoutJsonl",            L"--stderr-dir-incl-stdout-jsonl",       nullptr,  PersistentLogging,   Value,        WString) \
-    X(JsonlPayloadRepresentation,           L"JsonlPayloadRepresentation",           L"--jsonl-payload-representation",        nullptr,  PersistentLogging,   Value,        JsonlPayloadRepresentation) \
+    X(JsonlPayloadRepresentation,           L"JsonlPayloadRepresentation",           L"--jsonl-payload-representation",        nullptr,  OutputPresentation,  Value,        JsonlPayloadRepresentation) \
+    X(TxtHeaderPattern,                    L"TxtHeaderPattern",                    L"--txt-header-pattern",               nullptr,  OutputPresentation,  Value,        WString) \
     X(StdoutDirKeepLog,                   L"StdoutDirKeepLog",                   L"--stdout-dir-keep-log",               nullptr,  LogRetention,        Value,        KeepLogMode) \
     X(StderrDirKeepLog,                   L"StderrDirKeepLog",                   L"--stderr-dir-keep-log",               nullptr,  LogRetention,        Value,        KeepLogMode) \
     X(StderrDirChildKeepLog,               L"StderrDirChildKeepLog",               L"--stderr-dir-child-keep-log",         nullptr,  LogRetention,        Value,        KeepLogMode) \
@@ -180,15 +182,16 @@ static inline constexpr ConfigArgument ResolveConfigArgument(
 #define SR_CONFIG_OWNER_TABLE(X) \
     X(SRWorkerCommonPolicy,   workerCommonPolicy,   Class) \
     X(SRFileSinkWorker,       fileSinkWorker,       Class) \
+    X(SRTxtBlockHeaderPatternConfigsBuilder, txtBlockHeaderPatternConfigsBuilder, Class) \
     X(SRTargetLogFiles,       targetLogFiles,       Class) \
     X(SRLifecycleDiagnostics, lifecycleDiagnostics, Class) \
     X(SRParentEmitPolicy,     parentEmitPolicy,     Class) \
     X(SRBufferLimiter,        bufferLimiter,        Class) \
     X(SRTimeLimiter,          timeLimiter,          Class) \
-    X(SRRuntimeCoordinator,  runtimeCoordinator,  Class) \
+    X(SRRuntimeCoordinator,   runtimeCoordinator,   Class) \
     X(ExecutionTimeline,      executionTimeline,    Class) \
     X(PrepareRuntime,         prepareRuntime,       Function) \
-    X(ExecuteChildProcess,   executeChildProcess, Function) \
+    X(ExecuteChildProcess,    executeChildProcess,  Function) \
     X(FinalizeExecution,      finalizeExecution,    Function)
 
 namespace SR {
@@ -215,56 +218,48 @@ enum class ConfigOwner {
 // Columns: argument ID, owner ID, owner field.
 
 #define SR_CONFIG_ARGUMENT_OWNER_TABLE(X) \
-    X(Debug,                        SRLifecycleDiagnostics, debug) \
-    X(Debug,                        ExecuteChildProcess,   debug) \
-    X(Verbose,                      ExecuteChildProcess,   verbose) \
-    X(Verbose,                      SRLifecycleDiagnostics, verbose) \
-    X(Verbose,                      ExecutionTimeline,      verbose) \
-    X(Verbose,                      FinalizeExecution,      verbose) \
-    X(ProbeDir,                     PrepareRuntime,        probeDir) \
-    X(Cwd,                          PrepareRuntime,        cwd) \
-    X(Cwd,                          FinalizeExecution,      cwd) \
-    X(Cwd,                          ExecuteChildProcess,   cwd) \
-    X(Utf8,                         ExecuteChildProcess,   utf8) \
-    X(InheritStdin,                  ExecuteChildProcess,   inheritStdin) \
-    X(Utf8,                         PrepareRuntime,        utf8) \
-    X(TimeoutMs,                     SRTimeLimiter,          timeoutMs) \
-    X(AbortOnRuntimeFailure,            SRRuntimeCoordinator, abortOnRuntimeFailure) \
-    X(IdPrefix,                      SRWorkerCommonPolicy,  idPrefix) \
-    X(IdBase,                        SRWorkerCommonPolicy,  idBase) \
-    X(IdSuffix,                      SRWorkerCommonPolicy,  idSuffix) \
+    X(Debug,                            SRLifecycleDiagnostics,debug) \
+    X(Debug,                            ExecuteChildProcess,   debug) \
+    X(Verbose,                          ExecuteChildProcess,   verbose) \
+    X(Verbose,                          SRLifecycleDiagnostics,verbose) \
+    X(Verbose,                          ExecutionTimeline,     verbose) \
+    X(Verbose,                          FinalizeExecution,     verbose) \
+    X(ProbeDir,                         PrepareRuntime,        probeDir) \
+    X(Cwd,                              PrepareRuntime,        cwd) \
+    X(Cwd,                              FinalizeExecution,     cwd) \
+    X(Cwd,                              ExecuteChildProcess,   cwd) \
+    X(Utf8,                             ExecuteChildProcess,   utf8) \
+    X(InheritStdin,                     ExecuteChildProcess,   inheritStdin) \
+    X(Utf8,                             PrepareRuntime,        utf8) \
+    X(TimeoutMs,                        SRTimeLimiter,         timeoutMs) \
+    X(AbortOnRuntimeFailure,            SRRuntimeCoordinator,  abortOnRuntimeFailure) \
+    X(IdPrefix,                         SRWorkerCommonPolicy,  idPrefix) \
+    X(IdBase,                           SRWorkerCommonPolicy,  idBase) \
+    X(IdSuffix,                         SRWorkerCommonPolicy,  idSuffix) \
     X(StdoutEventFraming,               ExecuteChildProcess,   stdoutEventFraming) \
     X(StdoutEventNewlineMaxBytes,       ExecuteChildProcess,   stdoutEventNewlineMaxBytes) \
     X(StderrChildEventFraming,          ExecuteChildProcess,   stderrChildEventFraming) \
     X(StderrChildEventNewlineMaxBytes,  ExecuteChildProcess,   stderrChildEventNewlineMaxBytes) \
-    X(StdoutDir,                     PrepareRuntime,        stdoutDir) \
-    X(StdoutDirJsonl,                 PrepareRuntime,        stdoutDirJsonl) \
-    X(StderrDir,                     PrepareRuntime,        stderrDir) \
-    X(StderrDirJsonl,                 PrepareRuntime,        stderrDirJsonl) \
-    X(StderrDirChild,                 PrepareRuntime,        stderrDirChild) \
-    X(StderrDirChildJsonl,             PrepareRuntime,        stderrDirChildJsonl) \
-    X(StderrDirSr,                    PrepareRuntime,        stderrDirSr) \
-    X(StderrDirSrJsonl,                PrepareRuntime,        stderrDirSrJsonl) \
-    X(StderrDirInclStdout,             PrepareRuntime,        stderrDirInclStdout) \
-    X(StderrDirInclStdoutJsonl,         PrepareRuntime,        stderrDirInclStdoutJsonl) \
-    X(JsonlPayloadRepresentation,        SRFileSinkWorker,         jsonlPayloadRepresentation) \
-    X(JsonlPayloadRepresentation,      ExecuteChildProcess,   jsonlPayloadRepresentation) \
-    X(StdoutMaxBufferBytes,             SRBufferLimiter,        stdoutMaxBufferBytes) \
-    X(StdoutMaxBufferBytes,             PrepareRuntime,         stdoutMaxBufferBytes) \
+    X(JsonlPayloadRepresentation,       SRFileSinkWorker,      jsonlPayloadRepresentation) \
+    X(JsonlPayloadRepresentation,       ExecuteChildProcess,   jsonlPayloadRepresentation) \
+    X(TxtHeaderPattern,                  SRTxtBlockHeaderPatternConfigsBuilder, txtHeaderPattern) \
+    X(TxtHeaderPattern,                  ExecuteChildProcess,   txtHeaderPattern) \
+    X(StdoutMaxBufferBytes,             SRBufferLimiter,       stdoutMaxBufferBytes) \
+    X(StdoutMaxBufferBytes,             PrepareRuntime,        stdoutMaxBufferBytes) \
     X(StdoutMaxBufferBytes,             ExecuteChildProcess,   stdoutMaxBufferBytes) \
-    X(StderrMaxBufferBytes,             SRBufferLimiter,        stderrMaxBufferBytes) \
-    X(StderrMaxBufferBytes,             PrepareRuntime,         stderrMaxBufferBytes) \
+    X(StderrMaxBufferBytes,             SRBufferLimiter,       stderrMaxBufferBytes) \
+    X(StderrMaxBufferBytes,             PrepareRuntime,        stderrMaxBufferBytes) \
     X(StderrMaxBufferBytes,             ExecuteChildProcess,   stderrMaxBufferBytes) \
-    X(StdTotalMaxBufferBytes,            SRBufferLimiter,        stdTotalMaxBufferBytes) \
-    X(StdTotalMaxBufferBytes,            PrepareRuntime,         stdTotalMaxBufferBytes) \
-    X(StdTotalMaxBufferBytes,        ExecuteChildProcess,   stdTotalMaxBufferBytes) \
-    X(RunOnSuccess,                    PrepareRuntime,        runOnSuccessPath) \
-    X(RunOnSuccess,                ExecuteChildProcess,   runOnSuccessPath) \
-    X(RunOnFailure,                    PrepareRuntime,        runOnFailurePath) \
-    X(RunOnFailure,                ExecuteChildProcess,   runOnFailurePath) \
-    X(RunOnSuccess,                    FinalizeExecution,      runOnSuccessPath) \
-    X(RunOnFailure,                    FinalizeExecution,      runOnFailurePath) \
-    X(CommandString,                      PrepareRuntime,        executionMode) \
+    X(StdTotalMaxBufferBytes,           SRBufferLimiter,       stdTotalMaxBufferBytes) \
+    X(StdTotalMaxBufferBytes,           PrepareRuntime,        stdTotalMaxBufferBytes) \
+    X(StdTotalMaxBufferBytes,           ExecuteChildProcess,   stdTotalMaxBufferBytes) \
+    X(RunOnSuccess,                     PrepareRuntime,        runOnSuccessPath) \
+    X(RunOnSuccess,                     ExecuteChildProcess,   runOnSuccessPath) \
+    X(RunOnFailure,                     PrepareRuntime,        runOnFailurePath) \
+    X(RunOnFailure,                     ExecuteChildProcess,   runOnFailurePath) \
+    X(RunOnSuccess,                     FinalizeExecution,     runOnSuccessPath) \
+    X(RunOnFailure,                     FinalizeExecution,     runOnFailurePath) \
+    X(CommandString,                    PrepareRuntime,        executionMode) \
     X(CommandString,                    ExecuteChildProcess,   executionMode)
 
 // =============================================================================
@@ -274,28 +269,31 @@ enum class ConfigOwner {
 // Columns: derived value ID, C++ type, field.
 
 #define SR_CONFIG_DERIVED_VALUE_TABLE(X) \
-    X(StdoutParentTarget, SR::JobTarget, stdoutParentTarget) \
-    X(StderrParentTarget, SR::JobTarget, stderrParentTarget) \
-    X(StdoutEmitMode, SR::EmitMode, stdoutEmitMode) \
-    X(StderrEmitMode, SR::EmitMode, stderrEmitMode) \
-    X(ArgVector,             std::vector<std::wstring>, argVector) \
-    X(ChildArgsStartIndex,   int,                       childArgsStartIndex) \
-    X(NeedsParsingToken,     bool,                      needsParsingToken) \
-    X(TargetLogConfigs,         SR::TargetLogConfigs,        targetLogConfigs) \
-    X(StdoutTxtHeaderGranularity,    SR::ChildTxtHeaderGranularity, stdoutTxtHeaderGranularity) \
+    X(StdoutParentTarget,              SR::JobTarget,                 stdoutParentTarget) \
+    X(StderrParentTarget,              SR::JobTarget,                 stderrParentTarget) \
+    X(StdoutEmitMode,                  SR::EmitMode,                  stdoutEmitMode) \
+    X(StderrEmitMode,                  SR::EmitMode,                  stderrEmitMode) \
+    X(ArgVector,                       std::vector<std::wstring>,     argVector) \
+    X(ChildArgsStartIndex,             int,                           childArgsStartIndex) \
+    X(NeedsParsingToken,               bool,                          needsParsingToken) \
+    X(TxtHeaderPatternSpecified,       bool,                          txtHeaderPatternSpecified) \
+    X(TargetLogConfigs,                SR::TargetLogConfigs,          targetLogConfigs) \
+    X(StdoutTxtHeaderGranularity,      SR::ChildTxtHeaderGranularity, stdoutTxtHeaderGranularity) \
     X(StderrChildTxtHeaderGranularity, SR::ChildTxtHeaderGranularity, stderrChildTxtHeaderGranularity)
 
 
 // Columns: derived value ID, owner ID.
 #define SR_CONFIG_DERIVED_VALUE_OWNER_TABLE(X) \
-    X(StdoutParentTarget, SRParentEmitPolicy) \
-    X(StderrParentTarget, SRParentEmitPolicy) \
-    X(StdoutEmitMode, SRParentEmitPolicy) \
-    X(StderrEmitMode, SRParentEmitPolicy) \
-    X(ArgVector,             PrepareRuntime) \
-    X(ChildArgsStartIndex,   PrepareRuntime) \
-    X(NeedsParsingToken,       SRWorkerCommonPolicy) \
-    X(TargetLogConfigs,         SRTargetLogFiles) \
+    X(StdoutParentTarget,              SRParentEmitPolicy) \
+    X(StderrParentTarget,              SRParentEmitPolicy) \
+    X(StdoutEmitMode,                  SRParentEmitPolicy) \
+    X(StderrEmitMode,                  SRParentEmitPolicy) \
+    X(ArgVector,                       PrepareRuntime) \
+    X(ChildArgsStartIndex,             PrepareRuntime) \
+    X(NeedsParsingToken,               SRWorkerCommonPolicy) \
+    X(TxtHeaderPatternSpecified,       SRTxtBlockHeaderPatternConfigsBuilder) \
+    X(TxtHeaderPatternSpecified,       SRParentEmitPolicy) \
+    X(TargetLogConfigs,                SRTargetLogFiles) \
     X(StdoutTxtHeaderGranularity,      SRWorkerCommonPolicy) \
     X(StdoutTxtHeaderGranularity,      FinalizeExecution) \
     X(StderrChildTxtHeaderGranularity, SRWorkerCommonPolicy) \
@@ -471,78 +469,6 @@ struct ConfigDerivedValues {
     SR_CONFIG_DERIVED_VALUE_TABLE(SR_X_CONFIG_DERIVED_VALUE_FIELD)
 #undef SR_X_CONFIG_DERIVED_VALUE_FIELD
 };
-
-
-// =============================================================================
-// Owner field projection
-// =============================================================================
-
-// Materialize an argument field only for the owner mapped to that argument.
-#define SR_X_CONFIG_OWNER_FIELD(argument, owner, field) \
-    template <ConfigOwner TargetOwner> \
-    struct ConfigOwnerField_##argument##_##owner {}; \
-    template <> \
-    struct ConfigOwnerField_##argument##_##owner<ConfigOwner::owner> { \
-        ConfigArgumentValueType_##argument field{}; \
-    };
-
-SR_CONFIG_ARGUMENT_OWNER_TABLE(SR_X_CONFIG_OWNER_FIELD)
-
-#undef SR_X_CONFIG_OWNER_FIELD
-
-// Materialize each derived value field once.
-#define SR_X_CONFIG_DERIVED_VALUE_FIELD_TYPE(id, valueType, field) \
-    struct ConfigDerivedValueField_##id { \
-        valueType field{}; \
-    };
-
-SR_CONFIG_DERIVED_VALUE_TABLE(SR_X_CONFIG_DERIVED_VALUE_FIELD_TYPE)
-
-#undef SR_X_CONFIG_DERIVED_VALUE_FIELD_TYPE
-
-
-// Materialize a derived field only for the owner mapped to that value.
-#define SR_X_CONFIG_DERIVED_OWNER_FIELD(derivedValue, owner) \
-    template <ConfigOwner TargetOwner> \
-    struct ConfigDerivedOwnerField_##derivedValue##_##owner {}; \
-    template <> \
-    struct ConfigDerivedOwnerField_##derivedValue##_##owner<ConfigOwner::owner> \
-        : ConfigDerivedValueField_##derivedValue {};
-
-SR_CONFIG_DERIVED_VALUE_OWNER_TABLE(SR_X_CONFIG_DERIVED_OWNER_FIELD)
-
-#undef SR_X_CONFIG_DERIVED_OWNER_FIELD
-
-
-
-// Aggregate all mapped argument and derived fields for one owner.
-
-struct ConfigForOwnerEmptyBase {};
-
-template <ConfigOwner Owner>
-struct ConfigForOwner
-    : ConfigForOwnerEmptyBase
-#define SR_X_CONFIG_OWNER_FIELD_BASE(argument, owner, field) \
-    , ConfigOwnerField_##argument##_##owner<Owner>
-
-    SR_CONFIG_ARGUMENT_OWNER_TABLE(SR_X_CONFIG_OWNER_FIELD_BASE)
-
-#undef SR_X_CONFIG_OWNER_FIELD_BASE
-
-#define SR_X_CONFIG_DERIVED_OWNER_FIELD_BASE(derivedValue, owner) \
-    , ConfigDerivedOwnerField_##derivedValue##_##owner<Owner>
-
-    SR_CONFIG_DERIVED_VALUE_OWNER_TABLE(SR_X_CONFIG_DERIVED_OWNER_FIELD_BASE)
-
-#undef SR_X_CONFIG_DERIVED_OWNER_FIELD_BASE
-
-{};
-
-
-
-
-
-
 
 
 // Complete set of consumer configs.

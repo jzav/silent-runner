@@ -13,9 +13,9 @@ struct ChildStdoutEntry;
 struct ChildStderrEntry;
 
 
-// Defines the canonical schema data prepared from phase-timeline entries
-// and consumed by phase-timeline formatters and parsers.
-class SRPhaseTimelineEntrySchemaData {
+// Defines the canonical schema data prepared from timeline entries
+// and consumed by timeline formatters and parsers.
+class SRTimelineEntrySchemaData {
 public:
     struct SrDiagData {
         const SrDiagEntry* source = nullptr;
@@ -35,10 +35,13 @@ public:
 
         SrDiagData() = default;
 
-        explicit SrDiagData(
+        // Initialize common metadata without preparing JSONL payload fields.
+        explicit SrDiagData(const SrDiagEntry& entry);
+
+        // Initialize common metadata and prepare JSONL payload fields.
+        SrDiagData(
             const SrDiagEntry& entry,
-            JsonlPayloadRepresentation payloadRepresentationMode =
-                JsonlPayloadRepresentation::Text
+            JsonlPayloadRepresentation payloadRepresentationMode
         );
 
     };
@@ -61,10 +64,13 @@ public:
 
         ChildStdoutData() = default;
 
-        explicit ChildStdoutData(
+        // Initialize common metadata without preparing JSONL payload fields.
+        explicit ChildStdoutData(const ChildStdoutEntry& entry);
+
+        // Initialize common metadata and prepare JSONL payload fields.
+        ChildStdoutData(
             const ChildStdoutEntry& entry,
-            JsonlPayloadRepresentation payloadRepresentationMode =
-                JsonlPayloadRepresentation::Text
+            JsonlPayloadRepresentation payloadRepresentationMode
         );
 
     };
@@ -85,10 +91,13 @@ public:
         std::string parsingToken;
 
         ChildStderrData() = default;
-        explicit ChildStderrData(
+        // Initialize common metadata without preparing JSONL payload fields.
+        explicit ChildStderrData(const ChildStderrEntry& entry);
+
+        // Initialize common metadata and prepare JSONL payload fields.
+        ChildStderrData(
             const ChildStderrEntry& entry,
-            JsonlPayloadRepresentation payloadRepresentationMode =
-                JsonlPayloadRepresentation::Text
+            JsonlPayloadRepresentation payloadRepresentationMode
         );
 
 

@@ -15,7 +15,7 @@
 
 #include "SRTypes.h"
 
-#include "SRPhaseTimelineEntry.h"
+#include "SRTimelineEntry.h"
 
 struct PhaseEventStamp {
     SR::LifecyclePhase phase = SR::LifecyclePhase::Runtime;
@@ -24,15 +24,10 @@ struct PhaseEventStamp {
     std::wstring timestampUtc;
 };
 
-// Creates a phase-local event stamp.
-// eventOrderNo is the authoritative ordering key within this phase.
-// timestampUtc is informational only and must not be used
-// as the primary replay/reconstruction ordering source.
-
 
 // Native ExecutionTimeline-owned event records.
 //
-// The payload record types are defined in SRPhaseTimelineEntry.h so the
+// The payload record types are defined in SRTimelineEntry.h so the
 // timeline, pending-job, and worker layers share one entry model.
 
 
@@ -60,6 +55,12 @@ std::optional<int> phaseExitCode;
     std::optional<DWORD> childExitCode;
 
     uint64_t nextEventOrderNo = 0;
+    // Creates a phase-local event stamp.
+    // phaseOrderNo identifies the execution phase and remains constant
+    // throughout that phase.
+    // eventOrderNo is the authoritative ordering key within this phase.
+    // timestampUtc is informational only and must not be used
+    // as the primary replay/reconstruction ordering source.
     PhaseEventStamp Stamp();
     
     void Reset(

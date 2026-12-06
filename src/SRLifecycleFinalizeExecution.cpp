@@ -282,6 +282,8 @@ int FinalizeExecution(
         parentEmitPolicy.NeedsStdoutReplayBuffer();
     replayPolicySnapshot.needsStderrReplayBuffer =
         parentEmitPolicy.NeedsStderrReplayBuffer();
+    replayPolicySnapshot.txtHeaderPatternSpecified =
+        parentEmitPolicy.TxtHeaderPatternSpecified();
 
     const bool stdoutBufferedEmitMode =
         SRParentEmitPolicy::IsBufferedEmitMode(
@@ -328,9 +330,18 @@ int FinalizeExecution(
         bool fileSinkPausedForReplay = false;
         SR::JobTargetFilter replayLogFilter;
         for (const auto& source : SR::kParentReplaySourceLayout.entries) {
+            if (!SR::IsPersistentReplaySourceEligible(
+                    source.sourceTarget,
+                    replayPolicySnapshot.txtHeaderPatternSpecified
+                )) {
+                continue;
+            }
+
             if ((stdoutReplayRequested &&
+                 !replayPolicySnapshot.needsStdoutReplayBuffer &&
                  source.parentTarget == replayPolicySnapshot.stdoutParentTarget) ||
                 (stderrReplayRequested &&
+                 !replayPolicySnapshot.needsStderrReplayBuffer &&
                  source.parentTarget == replayPolicySnapshot.stderrParentTarget)) {
                 replayLogFilter.targets.push_back(source.sourceTarget);
             }
@@ -801,7 +812,7 @@ int FinalizeExecution(
         }
         for (const SRRunHook::EnvironmentVariable& variable : hookEnvironment) {
             lifecycleDiag.ProbeLine(
-                std::wstring(L"[RUN-HOOK] Run-on-") +
+                std::wstring(L"RUN-HOOK: Run-on-") +
                 (IsSuccess_(exitCode) ? L"success" : L"failure") +
                 L" hook environment " + variable.name + L"=" + variable.value
             );
@@ -821,7 +832,7 @@ int FinalizeExecution(
                 hookPid
             )) {
             lifecycleDiag.ProbeLine(
-                std::wstring(L"[RUN-HOOK] Run-on-") +
+                std::wstring(L"RUN-HOOK: Run-on-") +
                 (IsSuccess_(exitCode) ? L"success" : L"failure") +
                 L" hook start failed; path=" +
                 (IsSuccess_(exitCode) ? config.runOnSuccessPath : config.runOnFailurePath) +
@@ -831,7 +842,7 @@ int FinalizeExecution(
             exitCode = 253;
         } else {
             lifecycleDiag.ProbeLine(
-                std::wstring(L"[RUN-HOOK] Run-on-") +
+                std::wstring(L"RUN-HOOK: Run-on-") +
                 (IsSuccess_(exitCode) ? L"success" : L"failure") +
                 L" hook started; pid=" + std::to_wstring(hookPid) +
                 L" path=" +

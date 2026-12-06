@@ -185,7 +185,7 @@ across its log files, allowing files from the same run to be associated even
 when several SilentRunner instances execute concurrently.
 
 The optional `--id-prefix`, `--id-base`, and `--id-suffix` parameters customize
-this identifier. Example 9b demonstrates their use in a pipeline.
+this identifier. Example 10b demonstrates their use in a pipeline.
 
 ------------------------------------------------------------------------
 
@@ -257,14 +257,186 @@ demonstrates LF framing in a real-world logging scenario.
 
 ------------------------------------------------------------------------
 
-## 9. Delayed output replay
+## 9. Customizing TXT headers
+
+SilentRunner's configurable TXT headers allow adapting output presentation
+to different logging styles, from compact chronological logs to detailed
+multi-line diagnostic records.
+
+The following examples use the VLC configuration from the
+[README](../README.md#example-2-vlc---long-running-diagnostics),
+with LF framing and different `--txt-header-pattern` values.
+
+All header metadata is provided by SilentRunner, not extracted from
+the captured application output. Application-specific timestamps,
+severity levels, and other information remain part of the original payload.
+
+Close any running VLC instance before each example and adjust the
+executable path if necessary. The output excerpts show the combined
+Headered TXT log in `D:\Logs`.
+
+### 9a. Compact chronological logging
+
+To produce compact chronological logs similar to
+[`docker logs --timestamps`](https://docs.docker.com/reference/cli/docker/container/logs/),
+use a header pattern that places a UTC timestamp and the payload on the same line.
+
+~~~cmd
+SilentRunner.exe ^
+  --debug ^
+  --stderr-child-event-framing lf ^
+  --txt-header-pattern tsUtc+s ^
+  --stderr-dir-incl-stdout "D:\Logs" ^
+  "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
+~~~
+
+~~~text
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: VLC media player - 3.0.24 Vetinari
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: Copyright © 1996-2026 the VideoLAN team
+~~~
+
+This presentation is particularly useful for long-running applications
+whose diagnostic messages do not include timestamps. It is the style
+used in the VLC example in the [README](../README.md#example-2-vlc---long-running-diagnostics).
+
+### 9b. Severity-aware logging
+
+Combine timestamps and diagnostic severity in a common single-line
+logging style used by many logging frameworks, including
+[Serilog's file sink](https://github.com/serilog/serilog-sinks-file#controlling-event-formatting).
+
+~~~cmd
+SilentRunner.exe ^
+  --debug ^
+  --stderr-child-event-framing lf ^
+  --txt-header-pattern tsUtc+s+severity+s ^
+  --stderr-dir-incl-stdout "D:\Logs" ^
+  "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
+~~~
+
+~~~text
+[tsUtc=2026-11-17T12:31:12.510Z] [severity=INFO] SilentRunner starts
+...
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: VLC media player - 3.0.24 Vetinari
+[tsUtc=2026-11-17T12:31:12.550Z] [0000020767ec38f0] main libvlc debug: Copyright © 1996-2026 the VideoLAN team
+~~~
+
+The `severity` field is included in SilentRunner diagnostic headers but
+automatically omitted from child stdout and stderr headers, together with
+its preceding separator. The trailing space is preserved.
+
+For the underlying projection rules and an illustrative diagram, see
+[TXT Header Pattern Projection](architecture.md#txt-header-pattern-projection).
+
+### 9c. Block-oriented logging
+
+To produce a block-oriented presentation similar to Android's
+[`adb logcat -v long`](https://developer.android.com/tools/logcat#outputFormat),
+place the selected metadata fields on a separate header line, followed
+by the payload, with an empty line between blocks.
+
+~~~cmd
+SilentRunner.exe ^
+  --debug ^
+  --stderr-child-event-framing lf ^
+  --txt-header-pattern lf+tsUtc+s+type+s+severity+lf ^
+  --stderr-dir-incl-stdout "D:\Logs" ^
+  "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
+~~~
+
+~~~text
+[tsUtc=2026-11-17T12:31:12.510Z] [type=SRDIAGEVENT] [severity=INFO]
+SilentRunner starts
+
+...
+
+[tsUtc=2026-11-17T12:31:12.550Z] [type=CHILDSTDERR]
+[0000020767ec38f0] main libvlc debug: VLC media player - 3.0.24 Vetinari
+
+[tsUtc=2026-11-17T12:31:12.550Z] [type=CHILDSTDERR]
+[0000020767ec38f0] main libvlc debug: Copyright © 1996-2026 the VideoLAN team
+~~~
+
+The leading `lf` adds spacing between output blocks, while the trailing
+`lf` places the payload on a separate line.
+
+This presentation is useful when individual messages or blocks need
+to be visually distinguishable.
+
+### 9d. Detailed metadata logging
+
+To produce detailed multi-line diagnostic records similar to
+[`journalctl -o verbose`](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html),
+place each selected metadata field on its own line.
+
+~~~cmd
+SilentRunner.exe ^
+  --debug ^
+  --stderr-child-event-framing lf ^
+  --txt-header-pattern lf+tsUtc+lf+type+lf+executionId+lf+phase+lf+phaseOrderNo+lf+eventOrderNo+lf+severity+lf ^
+  --stderr-dir-incl-stdout "D:\Logs" ^
+  "C:\Program Files\VideoLAN\VLC\vlc.exe" --verbose=2
+~~~
+
+~~~text
+[tsUtc=2026-11-17T12:31:12.510Z]
+[type=SRDIAGEVENT]
+[executionId=2026-11-17_12-31-12Z_pid14636]
+[phase=PREPARE]
+[phaseOrderNo=1]
+[eventOrderNo=1]
+[severity=INFO]
+SilentRunner starts
+
+...
+
+[tsUtc=2026-11-17T12:31:12.550Z]
+[type=CHILDSTDERR]
+[executionId=2026-11-17_12-31-12Z_pid14636]
+[phase=RUNTIME]
+[phaseOrderNo=2]
+[eventOrderNo=35]
+[0000020767ec38f0] main libvlc debug: VLC media player - 3.0.24 Vetinari
+
+[tsUtc=2026-11-17T12:31:12.550Z]
+[type=CHILDSTDERR]
+[executionId=2026-11-17_12-31-12Z_pid14636]
+[phase=RUNTIME]
+[phaseOrderNo=2]
+[eventOrderNo=36]
+[0000020767ec38f0] main libvlc debug: Copyright © 1996-2026 the VideoLAN team
+~~~
+
+This presentation is useful for detailed execution analysis, particularly
+when correlating events across different log files or execution phases.
+
+### Combining presentation with other options
+
+The configured pattern applies to both Headered parent output and
+Headered TXT logs. Raw presentation and JSONL logs are not affected.
+
+Header patterns do not change child event framing, event filtering, or
+the underlying event metadata.
+
+For available metadata fields, separators, and pattern syntax, see
+[TXT Header Pattern](parameters.md#txt-header-pattern).
+For the rules governing metadata field availability and separators, see
+[TXT Header Pattern Projection](architecture.md#txt-header-pattern-projection).
+
+------------------------------------------------------------------------
+
+## 10. Delayed output replay
 
 
 SilentRunner supports delayed output replay from either the in-memory
 execution timeline or compatible persistent log files. The following
 examples demonstrate both approaches.
 
-### 9a. Failure-only replay from the execution timeline
+When `--txt-header-pattern` is explicitly specified, Headered TXT logs
+are not eligible as persistent replay sources. Compatible JSONL and Raw
+TXT logs remain eligible. See [Buffering](parameters.md#buffering).
+
+### 10a. Failure-only replay from the execution timeline
 
 
 Build tools can produce substantial output even when compilation
@@ -301,18 +473,19 @@ Both stdout and stderr are included because build tools may write
 important diagnostic information to either stream.
 
 For large outputs, a compatible persistent log is recommended as the replay
-source to avoid excessive memory usage. Example 9b demonstrates this approach.
+source to avoid excessive memory usage. Example 10b demonstrates this approach.
 
 Separate per-stream limits are also available. See
 [Buffering](parameters.md#buffering) for details.
 
-### 9b. Success-only Raw replay from persistent logs
+### 10b. Success-only Raw replay from persistent logs
 
 
-This example demonstrates a creative use of SilentRunner: acting as a
-conditional intermediary in a binary-data pipeline. Instead of forwarding
-data immediately, SilentRunner stores it temporarily and releases it only
+This example demonstrates how SilentRunner can act as a conditional
+intermediary in a binary-data pipeline. Instead of forwarding data
+immediately, SilentRunner stores it temporarily and releases it only
 after the downloading process completes successfully.
+
 Downloading an archive directly into an extraction pipeline allows the
 extractor to start processing files before the download has finished.
 If the download fails, some files may already have been extracted.
@@ -375,7 +548,7 @@ so no downloaded archive file remains in `D:\DownloadSpool`.
 
 ------------------------------------------------------------------------
 
-## 10. Post-execution hooks
+## 11. Post-execution hooks
 
 Post-execution hooks allow SilentRunner to trigger an action after an
 execution succeeds or fails. This example creates a PostgreSQL database

@@ -60,7 +60,7 @@ foreach(representation IN ITEMS
     list(GET records 0 record)
 
     foreach(field IN ITEMS
-        payloadType
+        type
         payloadRepresentation
         payloadText
         payloadBase64
@@ -73,7 +73,7 @@ foreach(representation IN ITEMS
     string(JSON dropped_type TYPE "${record}" payloadDropped)
     string(JSON byte_count_type TYPE "${record}" payloadByteCount)
 
-    if(NOT payloadType STREQUAL "ChildStdout"
+    if(NOT type STREQUAL "ChildStdout"
         OR NOT payloadRepresentation STREQUAL "base64"
         OR NOT payloadText STREQUAL ""
         OR NOT payloadBase64 STREQUAL "Zm+A/28="
